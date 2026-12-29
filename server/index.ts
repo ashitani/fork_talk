@@ -1,0 +1,103 @@
+import { serve } from "@hono/node-server";
+import { serveStatic } from "@hono/node-server/serve-static";
+import { Hono, type Context } from "hono";
+import { stream } from "hono/streaming";
+import { z } from "zod";
+import { Command, type Snapshot } from "../src/commands.ts";
+import { branch, chat, chatState, considerSplit, findGaps, stopChat, writeLabels, type Target } from "./ai.ts";
+import { ensureMap, getGraph, listMaps, openDb } from "./db.ts";
+import { announce, guard, LAN } from "./access.ts";
+import { exportMap, importMap } from "./transfer.ts";
+import { execute, UserError } from "./execute.ts";
+import { historyLabels, travel } from "./history.ts";
+
+const db = openDb(process.env.FORK_TALK_DB ?? "data/fork-talk.db");
+ensureMap(db);
+
+/** 指定のマップがもう無ければ先頭のマップを返す */
+const snapshot = (mapId: number | null, nodeId: number | null = null): Snapshot => {
+  const maps = listMaps(db);
+  const graph = (mapId !== null && getGraph(db, mapId)) || getGraph(db, maps[0].id)!;
+  return { maps, graph, ...historyLabels(db), nodeId };
+};
+
+const app = new Hono();
+app.use("*", guard);
+app.onError((err, c) => {
+  if (err instanceof UserError) return c.json({ error: err.message }, 400);
+  console.error(err);
+  return c.json({ error: "サーバーでエラーが起きました" }, 500);
+});
+
+app.get("/api/state", (c) => c.json(snapshot(Number(c.req.query("map")) || null)));
+app.post("/api/commands", async (c) => {
+  const parsed = Command.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) return c.json({ error: parsed.error.issues[0].message }, 400);
+  const result = execute(db, parsed.data);
+  return c.json(snapshot(result.mapId, result.nodeId));
+});
+app.post("/api/undo", (c) => c.json(snapshot(travel(db, "undo"))));
+app.post("/api/redo", (c) => c.json(snapshot(travel(db, "redo"))));
+
+const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.infer<T>> => {
+  const parsed = schema.safeParse(await c.req.json().catch(() => null));
+  if (!parsed.success) throw new UserError(parsed.error.issues[0].message);
+  return parsed.data;
+};
+const Id = z.number().int().positive();
+const TargetSchema = z.union([z.object({ nodeId: Id }), z.object({ mapId: Id })]);
+
+app.get("/api/chat", (c) => {
+  const node = Number(c.req.query("node"));
+  return c.json(chatState(db, node ? { nodeId: node } : { mapId: Number(c.req.query("map")) }));
+});
+app.post("/api/chat/stop", async (c) => {
+  stopChat(await body(c, TargetSchema));
+  return c.json({});
+});
+// 1 行 1 JSON で流す。{delta} が続き、最後に {done} か {error}
+app.post("/api/chat", async (c) => {
+  const req = await body(c, z.object({ target: TargetSchema, text: z.string().trim().min(1, "メッセージを入れてください").max(20000).nullable() }));
+  const target: Target = req.target;
+  return stream(c, async (out) => {
+    const send = (o: object) => { if (!out.closed) void out.write(`${JSON.stringify(o)}\n`).catch(() => {}); };
+    try {
+      await chat(db, target, req.text, (delta) => send({ delta }));
+      send({ done: true });
+      if ("nodeId" in target) await considerSplit(db, target.nodeId).catch((e: Error) => console.error("切り分けの検討に失敗:", e.message));
+      send({ settled: true });
+    } catch (e) {
+      if (!(e instanceof UserError)) console.error(e);
+      send({ error: e instanceof UserError ? e.message : "サーバーでエラーが起きました" });
+    }
+  });
+});
+app.post("/api/labels", async (c) => {
+  const { mapId, nodeId } = await body(c, z.object({ mapId: Id, nodeId: Id.optional() }));
+  await writeLabels(db, mapId, nodeId ? [nodeId] : undefined);
+  return c.json(snapshot(mapId));
+});
+app.post("/api/branch", async (c) => {
+  const req = await body(c, z.object({ nodeId: Id, instruction: z.string().trim().max(2000) }));
+  const r = await branch(db, req.nodeId, req.instruction);
+  return c.json(snapshot(r.mapId, r.nodeId));
+});
+app.post("/api/gaps", async (c) => {
+  const { mapId } = await body(c, z.object({ mapId: Id }));
+  await findGaps(db, mapId);
+  return c.json(snapshot(mapId));
+});
+app.get("/api/export", (c) => {
+  const data = exportMap(db, Number(c.req.query("map")));
+  const name = encodeURIComponent(`${data.title.replace(/[\\/:*?"<>|]/g, "_").slice(0, 60)}.json`);
+  c.header("content-disposition", `attachment; filename="fork-talk.json"; filename*=UTF-8''${name}`);
+  return c.json(data);
+});
+app.post("/api/import", async (c) => {
+  const r = importMap(db, await c.req.json().catch(() => null));
+  return c.json(snapshot(r.mapId));
+});
+if (process.env.NODE_ENV === "production") app.use("/*", serveStatic({ root: "./dist" }));
+
+const port = Number(process.env.PORT ?? 5174);
+serve({ fetch: app.fetch, hostname: LAN ? "0.0.0.0" : "127.0.0.1", port }, () => void announce(port));

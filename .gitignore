@@ -1,0 +1,15 @@
+node_modules/
+dist/
+test-results/
+playwright-report/
+.DS_Store
+*.log
+
+# 会話の保存先。公開しない
+data/
+*.db
+*.db-*
+
+# 認証情報と、手元だけの設定
+.env*
+.claude/
