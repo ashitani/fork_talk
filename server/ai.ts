@@ -7,6 +7,7 @@ import { getGraph, type Db } from "./db.ts";
 import { insertDraft, locate, quote, run, subtree, UserError, type Result } from "./execute.ts";
 import { record } from "./history.ts";
 import * as P from "./prompts.ts";
+import { readRules } from "./rules.ts";
 
 const Kind = z.enum(["topic", "claim", "question", "decision"]);
 const Relation = z.enum(["flow", "branch"]);
@@ -106,7 +107,7 @@ export async function considerSplit(db: Db, nodeId: number): Promise<void> {
   if (since < SPLIT_EVERY || since % SPLIT_EVERY !== 0) return;
   const { graph } = locate(db, nodeId);
   const r = await askJson({
-    system: P.SPLIT, effort: "low",
+    system: P.withRules(P.SPLIT, readRules()), effort: "low",
     prompt: `${P.nodeContext(graph, nodeId)}\n\n<conversation>\n${P.transcript(messages)}\n</conversation>`,
   }, z.object({ split: z.boolean(), title: z.string(), gist: z.string(), kind: Kind, summary: z.string() }));
   if (!r.split || !r.title.trim()) return;
@@ -134,7 +135,7 @@ export async function summarize(db: Db, nodeId: number, title: boolean): Promise
     talk.length ? `<conversation>\n${P.transcript(talk)}\n</conversation>` : "",
     under.length ? `<under>\n${under.map(describe).join("\n\n")}\n</under>` : "",
   ].filter(Boolean).join("\n\n");
-  const r = await askJson({ system: P.summary(title), effort: "low", prompt }, z.object({ title: z.string().nullable(), gist: z.string() }));
+  const r = await askJson({ system: title ? P.withRules(P.summary(true), readRules()) : P.summary(false), effort: "low", prompt }, z.object({ title: z.string().nullable(), gist: z.string() }));
   if (!r.gist.trim()) throw new UserError("要旨を作れませんでした。もう一度試してください");
   return record(db, () => {
     const now = locate(db, nodeId); // 待つ間に消されたり、別のマップへ移ったりしていないか
@@ -149,7 +150,7 @@ export async function branch(db: Db, nodeId: number, instruction: string): Promi
   const { graph } = locate(db, nodeId);
   const messages = messagesOf(db, { nodeId });
   const r = await askJson({
-    system: P.BRANCH, effort: "medium",
+    system: P.withRules(P.BRANCH, readRules()), effort: "medium",
     prompt: `${P.nodeContext(graph, nodeId)}\n\n${messages.length ? `<conversation>\n${P.transcript(messages)}\n</conversation>\n\n` : ""}指示：${instruction || "このノードの続きとして、次に考えるべきことを出してください。"}`,
   }, z.object({ nodes: z.array(z.object({ after: z.number().int(), relation: Relation, title: z.string(), gist: z.string(), kind: Kind })) }));
   const drafts = r.nodes.filter((n) => n.title.trim()).slice(0, 6);
@@ -204,7 +205,7 @@ const Operation = z.object({
 async function editReply(db: Db, mapId: number, signal: AbortSignal, nodeId?: number): Promise<string> {
   const graph = graphOf(db, mapId);
   const r = await askJson({
-    system: nodeId ? P.NODE_EDIT : P.GLOBAL, effort: "medium", signal,
+    system: P.withRules(nodeId ? P.NODE_EDIT : P.GLOBAL, readRules()), effort: "medium", signal,
     prompt: `${nodeId ? P.nodeContext(graph, nodeId) : P.outline(graph)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>\n\n<conversation>\n${P.transcript(messagesOf(db, nodeId ? { nodeId } : { mapId }))}\n</conversation>\n\n最後の依頼に応えてください。`,
   }, z.object({ reply: z.string(), operations: z.array(Operation) }));
 

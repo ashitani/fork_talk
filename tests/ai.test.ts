@@ -1,14 +1,20 @@
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { beforeEach, expect, it, vi } from "vitest";
 import { getGraph, openDb, type Db } from "../server/db.ts";
 import { execute } from "../server/execute.ts";
 import { historyLabels, travel } from "../server/history.ts";
 import { exportMap, importMap } from "../server/transfer.ts";
+import { readRules, writeRules } from "../server/rules.ts";
 import { outline, nodeContext } from "../server/prompts.ts";
 import { withGhosts } from "../src/ui/ghosts.ts";
 import { buildStructure } from "../src/layout/structure.ts";
 import { sample, seed } from "./sample.ts";
 
 vi.stubEnv("FORK_TALK_CLAUDE", new URL("./fake-claude.mjs", import.meta.url).pathname);
+const rulesFile = join(mkdtempSync(join(tmpdir(), "fork-talk-")), "sub", "rules.md");
+vi.stubEnv("FORK_TALK_RULES", rulesFile);
 const ai = await import("../server/ai.ts");
 
 let db: Db;
@@ -161,6 +167,18 @@ it("チャットで線を消せる。合流でも親子の線でも、ノード�
   travel(db, "undo"); travel(db, "undo"); travel(db, "undo");
   expect(lines()).toEqual(before);
   expect(graph().gaps).toHaveLength(2);
+});
+
+it("マップ作りのルールをAIに渡す。書き換えるとすぐ効き、空にすれば渡さない", async () => {
+  const ask = async () => { await ai.chat(db, { mapId: 1 }, "ルールは？", () => {}); return ai.chatState(db, { mapId: 1 }).messages.at(-1)!.text; };
+  expect(await ask()).toBe(`守るルール：${readRules()}`); // まだ書いていなければ同梱のもの
+  expect(readRules()).toContain("1つの階層は5個以下");
+  writeRules("- 短く\n");
+  expect(await ask()).toBe("守るルール：- 短く");
+  writeFileSync(rulesFile, "- 直接直した");
+  expect(await ask()).toBe("守るルール：- 直接直した");
+  writeRules("");
+  expect(await ask()).toBe("守るルール：なし");
 });
 
 it("つなぎ替えで循環は作れない", () => {

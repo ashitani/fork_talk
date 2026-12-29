@@ -11,6 +11,7 @@ export type Ask =
   | { type: "branch"; node: GraphNode }
   | { type: "deleteNode"; node: GraphNode }
   | { type: "split"; node: GraphNode }
+  | { type: "rules"; text: string }
   | { type: "createMap" } | { type: "renameMap" } | { type: "deleteMap" };
 export type Tab = "node" | "map";
 

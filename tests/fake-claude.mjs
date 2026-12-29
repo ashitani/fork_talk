@@ -38,6 +38,7 @@ function json() {
     const gap = { ...words, reason: "理由が抜けている。" };
     return { gaps: [{ from: 10, to: 11, ...gap, title: "橋渡し甲" }, { from: 6, to: 7, ...gap, title: "橋渡し乙" }, { from: 1, to: 11, ...gap, title: "存在しない線" }] };
   }
+  if (last.includes("ルールは？")) return { reply: `守るルール：${system.split("<map_rules>\n")[1]?.split("\n</map_rules>")[0] ?? "なし"}`, operations: [] };
   if (last.includes("隙間")) return { reply: "探しました。", operations: [op({ op: "findGaps" })] };
   if (last.includes("壊れた")) return { reply: "消します。", operations: [op({ op: "deleteNode", node: "2" }), op({ op: "deleteNode", node: "999" })] };
   if (last.includes("これを消して")) return { reply: "消しました。", operations: [op({ op: "deleteNode", node: prompt.match(/<selected_node>\n#(\d+)/)[1] })] };

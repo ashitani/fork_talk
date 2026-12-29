@@ -9,7 +9,7 @@ export default defineConfig({
   use: { baseURL: "http://127.0.0.1:5199" },
   // DB を書き換えるテストは、ブラウザごとに別のサーバーを使う。Claude は決まった答えを返す偽物に替える
   webServer: [5199, 5198, 5197, 5196, 5195, 5194].map((port) => ({
-    command: `PORT=${port} NODE_ENV=production FORK_TALK_DB=:memory: FORK_TALK_CLAUDE=${import.meta.dirname}/tests/fake-claude.mjs npx tsx ${port === 5194 ? "server/index.ts" : "tests/serve.ts"}`,
+    command: `PORT=${port} NODE_ENV=production FORK_TALK_DB=:memory: FORK_TALK_RULES=${import.meta.dirname}/test-results/rules-${port}-${process.pid}.md FORK_TALK_CLAUDE=${import.meta.dirname}/tests/fake-claude.mjs npx tsx ${port === 5194 ? "server/index.ts" : "tests/serve.ts"}`,
     url: `http://127.0.0.1:${port}/api/state`,
     reuseExistingServer: false,
   })),

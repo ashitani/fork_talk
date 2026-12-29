@@ -284,3 +284,24 @@ test("要旨の後ろのボタンで、会話と枝の内容から要旨をま�
   await page.getByRole("button", { name: "元に戻す" }).click();
   await expect(gist).not.toHaveText(/まとめ/);
 });
+
+test("マップ作りのルールを画面で直すと、AIに渡る", async ({ page }, info) => {
+  const open = async () => {
+    await page.getByLabel("マップの操作").click();
+    await page.getByRole("button", { name: "マップ作りのルール" }).click();
+  };
+  await open();
+  const rules = page.getByLabel("ルール", { exact: true });
+  await expect(rules).toHaveValue(/1つの階層は5個以下/);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-ルール.png` });
+  await rules.fill("- 見出しは問いにする");
+  await page.getByRole("button", { name: "保存" }).click();
+  await expect(rules).toHaveCount(0);
+  await page.reload();
+  await open();
+  await expect(rules).toHaveValue("- 見出しは問いにする");
+  await page.getByRole("button", { name: "やめる" }).click();
+  await page.getByRole("tab", { name: "全体チャット" }).click();
+  await send(page, "ルールは？");
+  await expect(page.getByText("守るルール：- 見出しは問いにする")).toBeVisible();
+});

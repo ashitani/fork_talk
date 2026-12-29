@@ -94,6 +94,18 @@ export const NODE_EDIT = `${GLOBAL}
 - 「これ」「ここ」「このノード」は <selected_node> のことです。「今の話」は <conversation> の内容です。
 - 会話の内容をノードにするときは、会話を読んでいない人にも分かるように gist を書きます。置き場所の指定がなければ <selected_node> の下に作ります。`;
 
+/** ノードを作る・並べる・名付ける係に、本人が育てているルールを渡す */
+export const withRules = (system: string, rules: string) => rules ? `${system}
+
+<map_rules> は、本人がこれまでの地図を直しながら決めた、マップ作りのルールです。地図を作る、組み替える、ノードを足す、見出しを付けるときに守ってください。
+- 答えを書く前に、できあがりの地図をルールに1つずつ照らし、合わない所を直します。
+- ルールの中の「」は考え方を示す例です。例の言葉を、関係のない地図に持ち込まない。
+- 最後の依頼がルールと食い違うときは、依頼を優先します。
+- 頼まれた範囲の外にルールに合わない所があっても、変えない。返事で短く知らせるだけにします。
+<map_rules>
+${rules}
+</map_rules>` : system;
+
 /** 見出しだけの目次。どのノードがどこにあるかが分かる */
 export function outline(g: Graph, s = structureOf(g)): string {
   const lines: string[] = [];

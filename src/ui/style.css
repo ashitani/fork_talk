@@ -163,6 +163,7 @@ button.danger { background: var(--danger) !important; border-color: var(--danger
 .edit :is(input, textarea, select), dialog :is(input, textarea, select) { width: 100%; font-size: 15px; line-height: 1.6; color: var(--ink); background: var(--inner); border: 1px solid var(--line); border-radius: 6px; padding: 7px 9px; resize: vertical; }
 .actions { display: flex; justify-content: flex-end; gap: 8px; }
 dialog { margin: auto; width: min(440px, calc(100vw - 32px)); padding: 20px; color: var(--ink); background: var(--bar); border: 1px solid var(--line); border-radius: 12px; }
+dialog:has(.rules) { width: min(760px, calc(100vw - 32px)); }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog h2 { font-size: 18px; line-height: 1.5; }
 dialog p { font-size: 14px; line-height: 1.7; color: var(--soft); }

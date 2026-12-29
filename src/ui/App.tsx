@@ -154,6 +154,7 @@ export function App() {
     setNotice(found.length ? `補完の候補を${found.length}件、地図に出しました` : "埋めるべき隙間は見つかりませんでした");
     if (found.length) { setSelected(-found[0].id); setTab("node"); setSheet(true); reveal.current = -found[0].id; setState((s) => s && { ...s }); }
   };
+  const openRules = () => api.rules().then(({ text }) => setAsk({ type: "rules", text }), (e: Error) => setError(e.message));
   const upload = async (file: File | undefined) => {
     if (!file) return;
     let data: unknown;
@@ -175,6 +176,7 @@ export function App() {
             <button onClick={() => { setSelected(null); void run({ type: "copyMap", id: graph.map.id }); }}>マップを複製</button>
               <a href={`/api/export?map=${graph.map.id}`} download>JSONに書き出す</a>
               <button onClick={() => file.current!.click()}>JSONを読み込む</button>
+              <button onClick={() => void openRules()}>マップ作りのルール</button>
               <button disabled={maps.length < 2} onClick={() => setAsk({ type: "deleteMap" })}>マップを削除</button>
           </Menu>
           <input ref={file} type="file" accept=".json,application/json" hidden aria-label="読み込むJSON"
@@ -214,12 +216,13 @@ export function App() {
         {(busy.length > 0 || notice) && <p className="toast" role="status">{busy.length ? <span className="dots">{busy.at(-1)}</span> : notice}</p>}
       </main>
       {ask && <AskDialog ask={ask} state={state} run={run} close={() => setAsk(null)}
+        saveRules={(text) => api.saveRules(text).then(() => { setNotice("ルールを保存しました。次にAIが地図を変えるときから使います"); return true; }, (e: Error) => { setError(e.message); return false; })}
         branch={(id, text) => void work("続きを作っています", () => api.branch(id, text))} />}
     </div>
   );
 }
 
-function AskDialog({ ask, state, run, branch, close }: { branch: (nodeId: number, instruction: string) => void; ask: Ask; state: Snapshot; run: (c: Command) => Promise<boolean>; close: () => void }) {
+function AskDialog({ ask, state, run, branch, saveRules, close }: { saveRules: (text: string) => Promise<boolean>; branch: (nodeId: number, instruction: string) => void; ask: Ask; state: Snapshot; run: (c: Command) => Promise<boolean>; close: () => void }) {
   const { map } = state.graph;
   const text = (f: FormData, k: string) => String(f.get(k) ?? "");
   const mapName = (value: string) => <label>マップ名<input name="title" required maxLength={100} defaultValue={value} autoFocus /></label>;
@@ -251,6 +254,13 @@ function AskDialog({ ask, state, run, branch, close }: { branch: (nodeId: number
         <Dialog title="ここから新しいマップへ切り分ける" submit="切り分ける" onClose={close} onSubmit={(f) => run({ type: "splitMap", nodeId: ask.node.id, title: text(f, "title") })}>
           <p>「{ask.node.title}」とその先のノードを移します。元のマップとの線は切れます。</p>
           {mapName(ask.node.title)}
+        </Dialog>
+      );
+    case "rules":
+      return (
+        <Dialog title="マップ作りのルール" submit="保存" onClose={close} onSubmit={(f) => saveRules(text(f, "rules"))}>
+          <p>AIが地図を作る、組み替える、ノードを足す、見出しを付けるときに守ります。すべてのマップに共通です。うまくいかなかった例も一緒に書くと、伝わりやすくなります。</p>
+          <textarea className="rules" name="rules" aria-label="ルール" rows={16} maxLength={20000} defaultValue={ask.text} />
         </Dialog>
       );
     case "createMap":

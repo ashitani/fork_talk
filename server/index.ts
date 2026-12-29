@@ -10,6 +10,7 @@ import { announce, guard, LAN } from "./access.ts";
 import { exportMap, importMap } from "./transfer.ts";
 import { execute, UserError } from "./execute.ts";
 import { historyLabels, travel } from "./history.ts";
+import { readRules, writeRules } from "./rules.ts";
 
 const db = openDb(process.env.FORK_TALK_DB ?? "data/fork-talk.db");
 ensureMap(db);
@@ -85,6 +86,11 @@ app.post("/api/gaps", async (c) => {
   const { mapId } = await body(c, z.object({ mapId: Id }));
   await findGaps(db, mapId);
   return c.json(snapshot(mapId));
+});
+app.get("/api/rules", (c) => c.json({ text: readRules() }));
+app.post("/api/rules", async (c) => {
+  writeRules((await body(c, z.object({ text: z.string().max(20000, "ルールが長すぎます") }))).text);
+  return c.json({ text: readRules() });
 });
 app.get("/api/export", (c) => {
   const data = exportMap(db, Number(c.req.query("map")));
