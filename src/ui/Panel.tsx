@@ -94,7 +94,8 @@ function GapPane({ graph, gap, run, approveGap, busy }: Props & { gap: Gap }) {
 function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy, onChat }: Props & { node: GraphNode }) {
   const [editing, setEditing] = useState(false);
   const chapter = graph.chapters.some((c) => c.headId === node.id);
-  const merges = graph.edges.filter((e) => e.kind === "merge" && (e.fromId === node.id || e.toId === node.id));
+  /** ここから消せる線。続き・分岐の線は、下のノードの側にだけ出す */
+  const lines = graph.edges.filter((e) => e.toId === node.id || (e.kind === "merge" && e.fromId === node.id));
   const others = maps.filter((m) => m.id !== graph.map.id);
   const titleOf = (id: number) => graph.nodes.find((n) => n.id === id)!.title;
 
@@ -139,9 +140,9 @@ function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy,
               <button onClick={() => ask({ type: "add", parentId: node.id, relation: "flow" })}>続きを追加</button>
               <button onClick={() => ask({ type: "add", parentId: node.id, relation: "branch" })}>分岐を追加</button>
               <button onClick={link}>合流先を選ぶ</button>
-              {merges.map((e) => (
-                <button key={e.id} onClick={() => void run({ type: "deleteMerge", id: e.id })}>
-                  {e.fromId === node.id ? `「${titleOf(e.toId)}」への合流を解除` : `「${titleOf(e.fromId)}」からの合流を解除`}
+              {lines.map((e) => (
+                <button key={e.id} onClick={() => void run({ type: "deleteEdge", id: e.id })}>
+                  {e.fromId === node.id ? `「${titleOf(e.toId)}」への合流の線を消す` : `「${titleOf(e.fromId)}」からの${e.kind === "merge" ? "合流の" : ""}線を消す`}
                 </button>
               ))}
               <hr />

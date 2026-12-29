@@ -142,6 +142,27 @@ it("全体チャットの操作は1回で全部戻せる。途中で失敗した
   expect(ai.chatState(db, { mapId: 1 }).messages.at(-1)!.text).toContain("何も変えていません");
 });
 
+it("チャットで線を消せる。合流でも親子の線でも、ノードと会話は残る", async () => {
+  const lines = () => graph().edges.map((e) => `${e.fromId}-${e.toId}`);
+  const reply = () => ai.chatState(db, { mapId: 1 }).messages.at(-1)!.text;
+  const ask = (text: string) => ai.chat(db, { mapId: 1 }, text, () => {});
+  const before = lines();
+  const merge = graph().edges.find((e) => e.kind === "merge")!;
+  await ask(`${merge.toId}と${merge.fromId}の線を消して`); // 向きは問わない
+  expect(lines()).toEqual(before.filter((l) => l !== `${merge.fromId}-${merge.toId}`));
+  await ai.findGaps(db, 1);
+  await ask("10と11の線を消して");
+  expect(lines()).not.toContain("10-11");
+  expect(graph().gaps.map((g) => g.fromId)).toEqual([6]); // 線の間の候補も消える
+  expect(graph().nodes).toHaveLength(17);
+  await ask("10と11の線を消して");
+  expect(reply()).toContain("線でつながっていません");
+  expect(await say(6, "10と9の線を消して")).toBe("");
+  travel(db, "undo"); travel(db, "undo"); travel(db, "undo");
+  expect(lines()).toEqual(before);
+  expect(graph().gaps).toHaveLength(2);
+});
+
 it("つなぎ替えで循環は作れない", () => {
   expect(() => execute(db, { type: "reparent", id: 2, parentId: 6, relation: "flow" })).toThrow("自分の配下へは移せません");
 });

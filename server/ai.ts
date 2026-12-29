@@ -195,7 +195,7 @@ export async function findGaps(db: Db, mapId: number, signal?: AbortSignal): Pro
 }
 
 const Operation = z.object({
-  op: z.enum(["addNode", "updateNode", "deleteNode", "reparent", "addMerge", "startChapter", "endChapter", "splitMap", "renameMap", "findGaps"]),
+  op: z.enum(["addNode", "updateNode", "deleteNode", "reparent", "addMerge", "removeLine", "startChapter", "endChapter", "splitMap", "renameMap", "findGaps"]),
   ref: z.string().nullable(), node: z.string().nullable(), target: z.string().nullable(),
   title: z.string().nullable(), gist: z.string().nullable(), kind: Kind.nullable(), relation: Relation.nullable(),
 });
@@ -251,6 +251,14 @@ function applyOperations(db: Db, mapId: number, ops: z.infer<typeof Operation>[]
       case "deleteNode": cmd = { type: "deleteNode", id: idOf(o.node) }; break;
       case "reparent": cmd = { type: "reparent", id: idOf(o.node), parentId: optional(o.target), relation }; break;
       case "addMerge": cmd = { type: "addMerge", fromId: idOf(o.node), toId: idOf(o.target), label: "合流" }; break;
+      case "removeLine": {
+        const [a, b] = [idOf(o.node), idOf(o.target)];
+        const between = db.prepare("SELECT id FROM edges WHERE from_id = ? AND to_id = ?").pluck();
+        const id = between.get(a, b) ?? between.get(b, a);
+        if (!id) throw new UserError(`${quote(locate(db, a).node.title)}と${quote(locate(db, b).node.title)}は、線でつながっていません`);
+        cmd = { type: "deleteEdge", id };
+        break;
+      }
       case "startChapter": case "endChapter": cmd = { type: "setChapter", nodeId: idOf(o.node), on: o.op === "startChapter" }; break;
       case "splitMap": cmd = { type: "splitMap", nodeId: idOf(o.node), title: o.title }; break;
       case "renameMap": cmd = { type: "renameMap", id: mapId, title: o.title }; break;

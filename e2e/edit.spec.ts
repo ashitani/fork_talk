@@ -72,10 +72,29 @@ test("合流先を選んでつなぎ、解除できる", async ({ page }) => {
   await expect(merged).toHaveCount(2);
   await idle(page);
   expect(await problems(page)).toEqual([]);
-  await act(page, "「育て方の本は一株が前提」への合流を解除");
+  await act(page, "「育て方の本は一株が前提」への合流の線を消す");
   await expect(merged).toHaveCount(1);
   await undo(page);
   await undo(page);
+});
+
+test("親からの線を消すと、配下ごと独立する", async ({ page }, info) => {
+  const lines = page.locator(".world .edge");
+  const before = await lines.count();
+  await card(page, "置き場所の候補を試す").click();
+  await idle(page);
+  await act(page, "「日当たりで場所を選ぶ」からの線を消す");
+  await expect(lines).toHaveCount(before - 1);
+  await expect(count(page)).toHaveText("ノード 17/17");
+  await idle(page);
+  expect(await problems(page)).toEqual([]);
+  await expect(card(page, "置き場所の候補を試す")).toBeInViewport({ ratio: 0.9 });
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-線を消した後.png` });
+  await page.getByLabel("その他の操作").click();
+  await expect(page.getByRole("button", { name: /からの線を消す/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await undo(page);
+  await expect(lines).toHaveCount(before);
 });
 
 test("マップの作成・切り分け・移動・削除", async ({ page }) => {

@@ -41,6 +41,10 @@ function json() {
   if (last.includes("隙間")) return { reply: "探しました。", operations: [op({ op: "findGaps" })] };
   if (last.includes("壊れた")) return { reply: "消します。", operations: [op({ op: "deleteNode", node: "2" }), op({ op: "deleteNode", node: "999" })] };
   if (last.includes("これを消して")) return { reply: "消しました。", operations: [op({ op: "deleteNode", node: prompt.match(/<selected_node>\n#(\d+)/)[1] })] };
+  if (last.includes("の線を消して")) {
+    const [node, target] = last.match(/\d+/g);
+    return { reply: "線を消しました。", operations: [op({ op: "removeLine", node, target })] };
+  }
   if (last.includes("まとめて")) {
     return { reply: "まとめました。", operations: [op({ op: "addNode", ref: "new", target: "1", title: "操作方法", kind: "topic" }), op({ op: "reparent", node: "12", target: "new" }), op({ op: "startChapter", node: "new" })] };
   }

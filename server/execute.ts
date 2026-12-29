@@ -99,12 +99,15 @@ export function run(db: Db, cmd: Command): Result {
       db.prepare("INSERT INTO edges (from_id, to_id, kind, label) VALUES (?, ?, 'merge', ?)").run(cmd.fromId, cmd.toId, cmd.label);
       return { label: `${quote(node.title)}から${quote(to.title)}へ合流`, mapId: graph.map.id, nodeId: null };
     }
-    case "deleteMerge": {
-      const e = db.prepare("SELECT from_id AS f FROM edges WHERE id = ? AND kind = 'merge'").get(cmd.id) as { f: number } | undefined;
-      if (!e) throw new UserError("合流の線が見つかりません");
-      const { graph } = locate(db, e.f);
+    case "deleteEdge": {
+      const e = db.prepare("SELECT from_id AS f, to_id AS t, kind FROM edges WHERE id = ?").get(cmd.id) as { f: number; t: number; kind: string } | undefined;
+      if (!e) throw new UserError("線が見つかりません");
+      const { graph, node } = locate(db, e.f);
+      const to = graph.nodes.find((n) => n.id === e.t)!;
       db.prepare("DELETE FROM edges WHERE id = ?").run(cmd.id);
-      return { label: "合流を解除", mapId: graph.map.id, nodeId: null };
+      // 線の間に入れるはずだった候補も、行き場がなくなる
+      if (e.kind !== "merge") db.prepare("DELETE FROM gaps WHERE from_id = ? AND to_id = ? AND status = 'pending'").run(e.f, e.t);
+      return { label: `${quote(node.title)}から${quote(to.title)}への線を削除`, mapId: graph.map.id, nodeId: null };
     }
     case "setChapter": {
       const { graph, node } = locate(db, cmd.nodeId);
