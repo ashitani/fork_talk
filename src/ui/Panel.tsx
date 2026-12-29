@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { Command } from "../commands.ts";
 import type { Gap, Graph, GraphNode, MapInfo, NodeKind } from "../types.ts";
 import { KIND, Tags } from "./Card.tsx";
 import { Chat } from "./Chat.tsx";
+import { useDragSize } from "./useDragSize.ts";
 
 export type Ask =
   | { type: "add"; parentId: number | null; relation: "flow" | "branch" }
@@ -35,8 +36,11 @@ export function KindSelect({ value }: { value: NodeKind }) {
 export function Panel(p: Props) {
   const node = p.graph.nodes.find((n) => n.id === p.selected);
   const gap = p.graph.gaps.find((g) => -g.id === p.selected);
+  const aside = useRef<HTMLElement>(null);
+  const { handle } = useDragSize(aside, "x", "--panel", "fork-talk.panel");
   return (
-    <aside className={`panel ${p.open ? "open" : ""}`} aria-label="詳細とチャット">
+    <aside ref={aside} className={`panel ${p.open ? "open" : ""}`} aria-label="詳細とチャット">
+      <div className="side-grip" aria-label="パネルの幅" title="左右に動かすと幅が変わります。ダブルクリックで元に戻ります" {...handle} />
       <div className="tabs" role="tablist">
         <button role="tab" aria-selected={p.tab === "node"} onClick={() => p.onTab("node")}>ノード</button>
         <button role="tab" aria-selected={p.tab === "map"} onClick={() => p.onTab("map")}>全体チャット</button>

@@ -21,7 +21,7 @@ export function Chat({ target, empty, placeholder, chips = [], children, onDone,
   const alive = useRef(true);
   const scroll = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
-  const { handle, height } = useComposerHeight(box, scroll, draft);
+  const handle = useComposerHeight(box, scroll, draft);
   const done = useRef(onDone);
   done.current = onDone;
 
@@ -102,7 +102,7 @@ export function Chat({ target, empty, placeholder, chips = [], children, onDone,
         </div>
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-        <div className="grip" role="separator" aria-orientation="horizontal" aria-label="入力欄の高さ" aria-valuenow={height ?? undefined} tabIndex={0}
+        <div className="grip" aria-label="入力欄の高さ"
           title="上下に動かすと高さが変わります。ダブルクリックで自動に戻ります" {...handle} />
         {chips.length > 0 && <div className="row">{chips.map((c) => <button key={c} type="button" disabled={waiting} onClick={() => void say(c)}>{c}</button>)}</div>}
         <textarea ref={box} aria-label="メッセージ" placeholder={voice.ready ? "話してください…" : voice.listening ? "マイクを準備しています…" : placeholder} value={draft} onChange={(e) => { voice.pause(1000); setDraft(e.target.value); }}

@@ -90,7 +90,7 @@ button.danger { background: var(--danger) !important; border-color: var(--danger
 .banner { padding: 10px 16px; background: var(--main); color: var(--card); }
 .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; }
 
-.panel { width: 380px; flex: none; min-height: 0; background: var(--bar); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
+.panel { position: relative; width: clamp(300px, var(--panel, 380px), calc(100vw - 420px)); flex: none; min-height: 0; background: var(--bar); border-left: 1px solid var(--line); display: flex; flex-direction: column; }
 .tabs { display: flex; border-bottom: 1px solid var(--line); }
 .panel .tabs button { flex: 1; background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 10px; color: var(--soft); }
 .panel .tabs button[aria-selected="true"] { color: var(--ink); font-weight: 600; border-bottom-color: var(--main); }
@@ -110,8 +110,10 @@ button.danger { background: var(--danger) !important; border-color: var(--danger
 .proposal small, .proposal p { color: var(--soft); font-size: 14px; }
 .composer { position: relative; padding: 14px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
 .grip { position: absolute; top: -5px; left: 0; right: 0; height: 17px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
-.grip::after { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line); }
-.grip:is(:hover, :active, :focus-visible)::after { background: var(--main); }
+.side-grip { position: absolute; z-index: 2; top: 0; bottom: 0; left: -6px; width: 12px; display: grid; place-items: center; cursor: ew-resize; touch-action: none; }
+.grip::after, .side-grip::after { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line); }
+.side-grip::after { width: 4px; height: 40px; }
+:is(.grip, .side-grip):is(:hover, :active, :focus-visible)::after { background: var(--main); }
 .composer .line { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
 .composer textarea { width: 100%; flex: none; min-height: 114px; max-height: 55vh; font-size: 16px; line-height: 1.5; background: var(--inner); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; resize: none; }
 .mics { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 13px; }
@@ -168,6 +170,7 @@ dialog p { font-size: 14px; line-height: 1.7; color: var(--soft); }
   main { flex-direction: column; }
   /* 下部シート。開くと地図のほうが縮むので、選んだノードが隠れない */
   .panel { width: auto; border-left: 0; border-top: 1px solid var(--line); }
+  .side-grip { display: none; }
   .panel:not(.open) .pane { display: none; }
   .panel.open { height: 56%; }
   .composer textarea { min-height: 66px; max-height: 20dvh; }

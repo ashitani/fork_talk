@@ -38,13 +38,16 @@ test("ノードを押すと画面の中央へ来る", async ({ page }) => {
   await expect(card).toBeInViewport({ ratio: 0.9 });
 });
 
-test("ホイールでは手元のノードが動かずに展開する", async ({ page, isMobile }) => {
+test("ピンチでは手元のノードが動かずに展開する", async ({ page, isMobile }) => {
   test.skip(isMobile, "ホイールなし");
   const card = page.locator('[data-node="9"]');
   const mid = async () => { const b = (await card.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2]; };
   const before = await mid();
   await page.mouse.move(before[0], before[1]);
-  for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, -60); await page.waitForTimeout(16); }
+  // トラックパッドのピンチは ctrl つきのホイールとして届く
+  await page.keyboard.down("Control");
+  for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, -12); await page.waitForTimeout(16); }
+  await page.keyboard.up("Control");
   await page.waitForTimeout(250);
   await idle(page);
   await expect(page.getByTestId("count")).toHaveText("ノード 17/17");
@@ -53,7 +56,35 @@ test("ホイールでは手元のノードが動かずに展開する", async ({
   expect(await problems(page)).toEqual([]);
 });
 
-test("開いた直後にホイールを回しても、手元のノードが中心になる", async ({ page, isMobile }) => {
+test("スクロールでは地図が動くだけで、端で止まる", async ({ page, isMobile }) => {
+  test.skip(isMobile, "ホイールなし");
+  await press(page, "中景");
+  const at = async (id: number) => (await page.locator(`[data-node="${id}"]`).boundingBox())!;
+  const map = (await page.locator(".map").boundingBox())!;
+  await page.mouse.move(map.x + 300, map.y + 400);
+  const a = await at(1);
+  await page.mouse.wheel(0, 200);
+  await expect.poll(async () => Math.round((await at(1)).y - a.y)).toBe(-200);
+  const b = await at(1);
+  expect([b.x, b.width, b.height]).toEqual([a.x, a.width, a.height]);
+  await expect(page.getByRole("button", { name: "中景" })).toHaveAttribute("aria-pressed", "true");
+  // 下の端まで行くと止まり、最後のノードは見えたまま
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 1000);
+  await page.waitForTimeout(200);
+  const end = await at(13);
+  expect(end.y + end.height).toBeLessThanOrEqual(map.y + map.height);
+  expect(end.y).toBeGreaterThan(map.y + map.height / 2);
+  // ボタンで拡大しても、元の場所へ跳ばずにいま見ている所が残る
+  await press(page, "近景");
+  await expect(page.locator('[data-node="1"]')).not.toBeInViewport();
+  await expect(page.locator('[data-node="11"]')).toBeInViewport();
+  await page.mouse.move(map.x + 300, map.y + 400);
+  for (let i = 0; i < 20; i++) await page.mouse.wheel(0, -1000);
+  await expect.poll(async () => (await at(1)).y).toBeGreaterThan(map.y);
+  expect((await at(1)).y).toBeLessThan(map.y + 150);
+});
+
+test("開いた直後にピンチしても、手元のノードが中心になる", async ({ page, isMobile }) => {
   test.skip(isMobile, "ホイールなし");
   // 読み込みからの経過時間を、開いた直後に見せかける
   await page.addInitScript(() => { const now = performance.now.bind(performance); const t0 = now(); performance.now = () => (now() - t0) / 20; });
@@ -61,7 +92,9 @@ test("開いた直後にホイールを回しても、手元のノードが中�
   const node = page.locator('[data-node="9"]');
   const a = (await node.boundingBox())!;
   await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
+  await page.keyboard.down("Control");
   await page.mouse.wheel(0, -120);
+  await page.keyboard.up("Control");
   await page.waitForTimeout(600);
   const b = (await node.boundingBox())!;
   expect(Math.abs(b.y + b.height / 2 - a.y - a.height / 2)).toBeLessThan(3);
@@ -85,4 +118,44 @@ test("ドラッグすると、余白でもカードの上でも地図だけが�
   await drag(card.x + card.width / 2, card.y + card.height / 2);
   await expect(page.locator(".focused")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "元に戻す" })).toBeDisabled();
+});
+
+test("パネルの幅を変えられ、地図は収まり直し、幅は残る", async ({ page, isMobile }, info) => {
+  test.skip(isMobile, "下部シート");
+  await press(page, "中景");
+  const panel = page.locator(".panel");
+  const width = async () => (await panel.boundingBox())!.width;
+  const grip = page.getByRole("separator", { name: "パネルの幅" });
+  const drag = async (dx: number) => {
+    const g = (await grip.boundingBox())!;
+    await page.mouse.move(g.x + g.width / 2, g.y + 300);
+    await page.mouse.down();
+    await page.mouse.move(g.x + g.width / 2 + dx, g.y + 300, { steps: 5 });
+    await page.mouse.up();
+    await idle(page);
+  };
+  // 見ている場所は上下に跳ばない
+  const map = (await page.locator(".map").boundingBox())!;
+  await page.mouse.move(map.x + 300, map.y + 400);
+  for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 1000);
+  await expect(page.locator('[data-node="11"]')).toBeInViewport();
+  await drag(-200);
+  expect(await width()).toBe(580);
+  await expect(page.locator('[data-node="11"]')).toBeInViewport();
+  expect(await problems(page)).toEqual([]);
+  const over = await page.evaluate(() => {
+    const r = document.querySelector(".map")!.getBoundingClientRect();
+    return [...document.querySelectorAll(".world .frame, .world .card")].map((e) => e.getBoundingClientRect()).filter((b) => b.left < r.left || b.right > r.right).length;
+  });
+  expect(over).toBe(0);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-パネル幅.png` });
+  await page.reload();
+  expect(await width()).toBe(580);
+  // 広げきっても地図は残り、狭めきっても使える幅が残る
+  await drag(-900);
+  expect(await width()).toBe(1440 - 420);
+  await drag(1000);
+  expect(await width()).toBe(300);
+  await grip.dblclick();
+  expect(await width()).toBe(380);
 });

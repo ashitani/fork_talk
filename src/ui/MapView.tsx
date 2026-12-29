@@ -109,13 +109,17 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
   }, []);
 
   // 初回・向きの変更・画面サイズの変更では、いまの粒度のまま置き直す
-  const placed = useRef("");
+  const placed = useRef({ direction, w: 0, h: 0 });
   const ready = !!sizes && view.w > 0;
   useLayoutEffect(() => {
-    const key = `${direction} ${view.w}x${view.h}`;
-    if (!ready || placed.current === key) return;
-    placed.current = key;
-    s.at = restingPlace(layoutAt(s.zoom, s.offsets, s.settle), s.focus);
+    const was = placed.current;
+    if (!ready || (was.direction === direction && was.w === view.w && was.h === view.h)) return;
+    placed.current = { direction, ...view };
+    // 移動して中心ノードが画面の外にあるなら、いま見ている所を保つ
+    if (was.w && offscreen(was)) setFocus(nearest(live.current.layout!, live.current.pan, was.w / 2, was.h / 2));
+    const goal = restingPlace(layoutAt(s.zoom, s.offsets, s.settle), s.focus);
+    // パネルの幅を変えただけなら、上下には動かさない
+    s.at = was.direction === direction && was.h === view.h ? { x: goal.x, y: s.at.y } : goal;
     s.glide = null;
     redraw();
   });
@@ -162,23 +166,33 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
   };
   const show = (id: number) => { pending.current = id; reveal(); };
   useEffect(reveal);
-  useImperativeHandle(ref, () => ({ zoomTo, fit, show }));
+
+  /** 画面のその位置に一番近い、見えているノード */
+  const nearest = (l: Layout, p: Point, x: number, y: number) => {
+    let best = s.focus;
+    let bestD = Infinity;
+    for (const n of l.nodes.values()) {
+      if (n.presence < 0.5) continue;
+      const dx = Math.max(n.x + p.x - x, 0, x - n.x - p.x - n.w);
+      const dy = Math.max(n.y + p.y - y, 0, y - n.y - p.y - n.h);
+      if (Math.hypot(dx, dy) < bestD) { bestD = Math.hypot(dx, dy); best = n.id; }
+    }
+    return best;
+  };
+  const offscreen = (v: { w: number; h: number }) => s.at.x < 0 || s.at.y < 0 || s.at.x > v.w || s.at.y > v.h;
+  /** ボタンでのズーム。中心ノードが画面の外なら、いま見ている所を中心にする */
+  const zoomHere = (zoom: number) => {
+    const { layout: l, pan: p } = live.current;
+    if (l && offscreen(view)) setFocus(nearest(l, p, view.w / 2, view.h / 2));
+    zoomTo(zoom);
+  };
+  useImperativeHandle(ref, () => ({ zoomTo: zoomHere, fit, show }));
 
   /** 手元の位置に一番近い、見えているノードを中心にしてズームする */
   const zoomBy = (delta: number, x: number, y: number) => {
     const { layout: l, pan: p } = live.current;
     if (!l) return;
-    if (performance.now() - s.lastInput > 400) {
-      let best = s.focus;
-      let bestD = Infinity;
-      for (const n of l.nodes.values()) {
-        if (n.presence < 0.5) continue;
-        const dx = Math.max(n.x + p.x - x, 0, x - n.x - p.x - n.w);
-        const dy = Math.max(n.y + p.y - y, 0, y - n.y - p.y - n.h);
-        if (Math.hypot(dx, dy) < bestD) { bestD = Math.hypot(dx, dy); best = n.id; }
-      }
-      setFocus(best);
-    }
+    if (performance.now() - s.lastInput > 400) setFocus(nearest(l, p, x, y));
     s.glide = null;
     s.lastInput = performance.now();
     s.zoomTarget = Math.min(ZOOM_MAX, Math.max(0, s.zoomTarget + delta));
@@ -190,8 +204,23 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
     redraw();
   };
 
-  const input = useRef({ zoomBy, panBy });
-  input.current = { zoomBy, panBy };
+  /** スクロールでの移動。地図の端で止まる。すでに端より外にあるときは、それ以上離れない */
+  const scrollBy = (dx: number, dy: number) => {
+    const { layout: l } = live.current;
+    if (!l) return;
+    const at = centerOf(l, s.focus);
+    const limit = (d: number, size: number, lo: number, len: number, pan: number) => {
+      const a = EDGE_MARGIN - lo;
+      const b = size - EDGE_MARGIN - lo - len;
+      return Math.min(Math.max(a, b, pan), Math.max(Math.min(a, b, pan), pan + d)) - pan;
+    };
+    // 次のズームは、移動した先で手元のノードを選び直す
+    s.lastInput = -Infinity;
+    panBy(limit(dx, view.w, l.bounds.x, l.bounds.w, s.at.x - at.x), limit(dy, view.h, l.bounds.y, l.bounds.h, s.at.y - at.y));
+  };
+
+  const input = useRef({ zoomBy, scrollBy });
+  input.current = { zoomBy, scrollBy };
   useEffect(() => {
     const el = host.current!;
     const local = (e: { clientX: number; clientY: number }) => {
@@ -201,12 +230,12 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
     const wheel = (e: WheelEvent) => {
       e.preventDefault();
       const unit = e.deltaMode === 1 ? 16 : 1;
-      if (!e.ctrlKey && (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY))) {
-        input.current.panBy(-(e.deltaX || e.deltaY) * unit, 0);
-      } else {
-        const d = Math.max(-120, Math.min(120, e.deltaY * unit));
-        input.current.zoomBy(-d * (e.ctrlKey ? 0.012 : 0.0025), ...local(e));
-      }
+      // トラックパッドのピンチは ctrl つきのホイールとして届く。マウスでは ctrl か ⌘ を押しながら回す
+      if (e.ctrlKey || e.metaKey) {
+        const d = Math.max(-25, Math.min(25, e.deltaY * unit));
+        input.current.zoomBy(-d * 0.012, ...local(e));
+      } else if (e.shiftKey && !e.deltaX) input.current.scrollBy(-e.deltaY * unit, 0);
+      else input.current.scrollBy(-e.deltaX * unit, -e.deltaY * unit);
     };
     // Safari のトラックパッドのピンチ
     let scale = 1;
