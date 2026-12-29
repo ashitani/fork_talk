@@ -27,6 +27,7 @@ const COMMANDS: Command[] = [
   { type: "createMap", title: "別の話" },
   { type: "renameMap", id: 1, title: "改名" },
   { type: "splitMap", nodeId: 10, title: "切り分け" },
+  { type: "copyMap", id: 1 },
 ];
 
 describe("元に戻す", () => {
@@ -88,6 +89,23 @@ describe("編集", () => {
     expect(graph(r.mapId).chapters.map((c) => c.headId)).toEqual([10, 11]);
     expect(graph().nodes).toHaveLength(14);
     expect(db.prepare("SELECT count(*) AS n FROM edges").get()).toEqual({ n: 16 });
+  });
+  it("複製は会話も含めて同じ中身になり、元のマップは変わらない", () => {
+    db.prepare("INSERT INTO messages (map_id, node_id, role, text) VALUES (1, 6, 'user', 'ノードの話'), (1, NULL, 'user', '全体の話')").run();
+    const before = dump();
+    const { mapId } = execute(db, { type: "copyMap", id: 1 });
+    const shape = (id: number) => {
+      const g = graph(id);
+      const at = (n: number) => g.nodes.findIndex((x) => x.id === n);
+      return [g.nodes.map((n) => [n.title, n.gist, n.kind, n.role, n.origin, n.talks]), g.edges.map((e) => [at(e.fromId), at(e.toId), e.kind, e.label]), g.chapters.map((c) => at(c.headId))];
+    };
+    expect(shape(mapId)).toEqual(shape(1));
+    expect(graph(mapId).map.title).toBe(`${graph().map.title}（コピー）`);
+    expect(db.prepare("SELECT text FROM messages WHERE map_id = ? ORDER BY id").pluck().all(mapId)).toEqual(["ノードの話", "全体の話"]);
+    execute(db, { type: "deleteNode", id: graph(mapId).nodes[5].id });
+    expect(graph().nodes).toHaveLength(17);
+    travel(db, "undo"); travel(db, "undo");
+    expect(dump()).toBe(before);
   });
   it("おかしな合流は断る", () => {
     const merge = (fromId: number, toId: number) => () => execute(db, { type: "addMerge", fromId, toId, label: "" });

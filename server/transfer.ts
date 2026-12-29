@@ -54,22 +54,25 @@ function parse(data: unknown): Own {
 /** いつも新しいマップとして読み込む。今あるマップは変えない */
 export function importMap(db: Db, data: unknown): Result {
   const src = parse(data);
-  return record(db, () => {
-    const mapId = Number(db.prepare("INSERT INTO maps (title) VALUES (?)").run(src.title).lastInsertRowid);
-    const ids = new Map<number, number>();
-    const node = db.prepare(`INSERT INTO nodes (map_id,title,role,gist,kind,level,origin)
-      VALUES (@mapId,@title,@role,@gist,@kind,@level,@origin)`);
-    for (const { id, title, role, gist, kind, level, origin } of src.nodes) {
-      ids.set(id, Number(node.run({ mapId, title, role, gist, kind, level, origin }).lastInsertRowid));
-    }
-    const at = (id: number) => {
-      const v = ids.get(id);
-      if (v === undefined) throw new UserError(`JSON の中に、存在しないノード ${id} への参照があります`);
-      return v;
-    };
-    for (const e of src.edges) if (e.fromId !== e.toId) db.prepare("INSERT INTO edges (from_id,to_id,kind,label) VALUES (?,?,?,?)").run(at(e.fromId), at(e.toId), e.kind, e.label);
-    for (const headId of new Set(src.chapters.map((c) => c.headId))) db.prepare("INSERT INTO chapters (head_id) VALUES (?)").run(at(headId));
-    for (const m of src.messages) db.prepare("INSERT INTO messages (map_id,node_id,role,text) VALUES (?,?,?,?)").run(mapId, m.nodeId === null ? null : at(m.nodeId), m.role, m.text);
-    return { label: `「${src.title.slice(0, 16)}」を読み込み`, mapId, nodeId: null };
-  });
+  return record(db, () => ({ label: `「${src.title.slice(0, 16)}」を読み込み`, mapId: insertMap(db, src), nodeId: null }));
+}
+
+/** 書き出した内容から新しいマップを作り、その id を返す。record の中で呼ぶこと */
+export function insertMap(db: Db, src: Own): number {
+  const mapId = Number(db.prepare("INSERT INTO maps (title) VALUES (?)").run(src.title).lastInsertRowid);
+  const ids = new Map<number, number>();
+  const node = db.prepare(`INSERT INTO nodes (map_id,title,role,gist,kind,level,origin)
+    VALUES (@mapId,@title,@role,@gist,@kind,@level,@origin)`);
+  for (const { id, title, role, gist, kind, level, origin } of src.nodes) {
+    ids.set(id, Number(node.run({ mapId, title, role, gist, kind, level, origin }).lastInsertRowid));
+  }
+  const at = (id: number) => {
+    const v = ids.get(id);
+    if (v === undefined) throw new UserError(`JSON の中に、存在しないノード ${id} への参照があります`);
+    return v;
+  };
+  for (const e of src.edges) if (e.fromId !== e.toId) db.prepare("INSERT INTO edges (from_id,to_id,kind,label) VALUES (?,?,?,?)").run(at(e.fromId), at(e.toId), e.kind, e.label);
+  for (const headId of new Set(src.chapters.map((c) => c.headId))) db.prepare("INSERT INTO chapters (head_id) VALUES (?)").run(at(headId));
+  for (const m of src.messages) db.prepare("INSERT INTO messages (map_id,node_id,role,text) VALUES (?,?,?,?)").run(mapId, m.nodeId === null ? null : at(m.nodeId), m.role, m.text);
+  return mapId;
 }

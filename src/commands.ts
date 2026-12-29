@@ -17,6 +17,7 @@ export const Command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("setChapter"), nodeId: id, on: z.boolean() }),
   z.object({ type: z.literal("createMap"), title: mapTitle }),
   z.object({ type: z.literal("renameMap"), id, title: mapTitle }),
+  z.object({ type: z.literal("copyMap"), id }),
   z.object({ type: z.literal("deleteMap"), id }),
   z.object({ type: z.literal("splitMap"), nodeId: id, title: mapTitle }),
   z.object({ type: z.literal("moveSubtree"), nodeId: id, mapId: id }),

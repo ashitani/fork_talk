@@ -129,3 +129,14 @@ test("見出しと要旨は会話を送っても見え、その他の操作は�
   await expect(about.locator("h2")).toBeInViewport({ ratio: 1 });
   await expect(about.locator(".gist")).toBeInViewport({ ratio: 1 });
 });
+
+test("マップを複製すると、同じ中身のコピーに移る", async ({ page }) => {
+  const maps = page.getByLabel("マップ", { exact: true });
+  await mapMenu(page);
+  await page.getByRole("button", { name: "マップを複製" }).click();
+  await expect(maps.locator("option:checked")).toHaveText(/（コピー）（17）$/);
+  await expect(maps.locator("option")).toHaveCount(2);
+  await expect(count(page)).toContainText("/17");
+  await undo(page);
+  await expect(maps.locator("option")).toHaveCount(1);
+});

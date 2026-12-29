@@ -194,6 +194,7 @@ export function App() {
           <button onClick={() => setAsk({ type: "createMap" })}>＋新しいマップ</button>
           <Menu name="マップの操作" icon="…">
               <button onClick={() => setAsk({ type: "renameMap" })}>名前を変更</button>
+            <button onClick={() => { setSelected(null); void run({ type: "copyMap", id: graph.map.id }); }}>マップを複製</button>
               <a href={`/api/export?map=${graph.map.id}`} download>JSONに書き出す</a>
               <button onClick={() => file.current!.click()}>JSONを読み込む</button>
               <button disabled={maps.length < 2} onClick={() => setAsk({ type: "deleteMap" })}>マップを削除</button>

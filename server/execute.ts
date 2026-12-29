@@ -3,6 +3,7 @@ import { buildStructure, type Structure } from "../src/layout/structure.ts";
 import type { Graph, NodeKind, Origin } from "../src/types.ts";
 import { getGraph, type Db } from "./db.ts";
 import { record } from "./history.ts";
+import { exportMap, insertMap } from "./transfer.ts";
 
 /** 使う人にそのまま見せてよいエラー */
 export class UserError extends Error {}
@@ -121,6 +122,11 @@ export function run(db: Db, cmd: Command): Result {
       graphOf(db, cmd.id);
       db.prepare("UPDATE maps SET title = ? WHERE id = ?").run(cmd.title, cmd.id);
       return { label: "マップ名を変更", mapId: cmd.id, nodeId: null };
+    }
+    case "copyMap": {
+      const src = exportMap(db, cmd.id);
+      const mapId = insertMap(db, { ...src, title: `${src.title.slice(0, 94)}（コピー）` });
+      return { label: `マップ${quote(src.title)}を複製`, mapId, nodeId: null };
     }
     case "deleteMap": {
       const { map } = graphOf(db, cmd.id);
