@@ -8,8 +8,9 @@ import { MapView, type MapHandle, type MapStatus } from "./MapView.tsx";
 import { KindSelect, nameOf, Panel, type Ask, type Tab } from "./Panel.tsx";
 
 const STAGES = [
-  { zoom: 0, name: "遠景", note: "大まかな流れ" },
-  { zoom: 1, name: "近景", note: "すべてのノード" },
+  { zoom: 0, name: "大枠", note: "章だけを見せる" },
+  { zoom: 0.5, name: "流れ", note: "主な流れまで見せる" },
+  { zoom: 1, name: "すべて", note: "枝も含めて、すべてのノードを見せる" },
 ];
 const hashMap = () => Number(new URLSearchParams(location.hash.slice(1)).get("map")) || null;
 
@@ -28,7 +29,7 @@ export function App() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [direction, setDirection] = useState<Direction>(() =>
     LAYOUTS.find(([d]) => d === localStorage.getItem("fork-talk.direction"))?.[0] ?? "vertical");
-  const [status, setStatus] = useState<MapStatus>({ stage: 0, visible: 0 });
+  const [status, setStatus] = useState<MapStatus>({ zoom: 0, visible: 0 });
   const map = useRef<MapHandle>(null);
   const file = useRef<HTMLInputElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -145,7 +146,6 @@ export function App() {
   if (!state || !shown) return error ? <p className="error" role="alert">{error}</p> : null;
   const { graph, maps } = state;
   const node = graph.nodes.find((n) => n.id === selected) ?? null;
-  const stage = STAGES[status.stage];
 
   const pick = (id: number | null) => {
     if (id === null) {
@@ -211,7 +211,6 @@ export function App() {
             onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
         <p className="status" aria-live="polite">
-          <span className="stage"><b>{stage.name}</b> {stage.note}</span>
           <span data-testid="count">ノード {graph.nodes.length ? status.visible : 0}/{graph.nodes.length}</span>
         </p>
         <div className="seg" role="group" aria-label="操作の取り消し">
@@ -226,11 +225,10 @@ export function App() {
             </button>
           ))}
         </div>
-        <div className="seg" role="group" aria-label="表示の粒度">
-          {STAGES.map((s, i) => (
-            <button key={s.name} title={s.note} aria-pressed={status.stage === i} onClick={() => map.current?.zoomTo(s.zoom)}>{s.name}</button>
+        <div className="seg" role="group" aria-label="抽象度">
+          {STAGES.map((s) => (
+            <button key={s.name} title={s.note} aria-pressed={status.zoom === s.zoom} onClick={() => map.current?.zoomTo(s.zoom)}>{s.name}</button>
           ))}
-          <button onClick={() => map.current?.fit()}>全体</button>
         </div>
       </header>
       {error && <p className="error" role="alert">{error}<button onClick={() => setError(null)}>閉じる</button></p>}

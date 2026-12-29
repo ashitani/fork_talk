@@ -20,12 +20,8 @@ export interface LayoutInput {
   structure: Structure;
   sizes: Sizes;
   direction: Direction;
-  /** 0 遠景（章だけ） 〜 1 近景（全ノード） */
+  /** 抽象度。0 章だけ / 0.5 本流も / 1 全ノード。間の値は切り替わる途中 */
   zoom: number;
-  /** 中心ノードからの近さによるズームの上乗せ */
-  offsets: Map<number, number>;
-  /** 0 = 操作中（連続変化） / 1 = 静止（中途半端な状態を残さない） */
-  settle: number;
 }
 
 export interface NodeBox extends Rect {
@@ -59,15 +55,8 @@ export const smooth = (lo: number, hi: number, v: number) => {
   return t * t * (3 - 2 * t);
 };
 
-export function offsetForHops(hops: number | undefined): number {
-  if (hops === undefined || hops >= 5) return -0.7;
-  return [0.3, 0.15, 0, -0.3, -0.3][hops];
-}
-
-export function presenceAt(tier: number, zoom: number, offset: number, settle: number): number {
-  if (tier === 0) return 1;
-  const p = smooth(tier * 0.2, tier * 0.2 + 0.3, zoom + clamp(offset, -0.1, 0.15));
-  return lerp(p, Math.round(p), settle);
+export function presenceAt(tier: number, zoom: number): number {
+  return tier === 0 ? 1 : tier === 1 ? smooth(0.1, 0.5, zoom) : smooth(0.55, 1, zoom);
 }
 
 /**
@@ -171,7 +160,7 @@ function indent(tree: Tree, span: (id: number) => [number, number], lane: number
 interface Span { main: number; cross: number }
 
 export function computeLayout(input: LayoutInput): Layout {
-  const { structure: s, sizes, direction, zoom, offsets, settle } = input;
+  const { structure: s, sizes, direction, zoom } = input;
   const vertical = direction !== "horizontal";
   const list = direction === "list";
   const plan = s.plans[direction];
@@ -182,8 +171,7 @@ export function computeLayout(input: LayoutInput): Layout {
   const groupStep = step + 24;
   const pt = (main: number, cross: number): Point => (vertical ? { x: cross, y: main } : { x: main, y: cross });
 
-  const rawOpen = smooth(0.15, 0.45, zoom);
-  const open = lerp(rawOpen, Math.round(rawOpen), settle);
+  const open = smooth(0.1, 0.45, zoom);
   const blockGap = vertical ? lerp(28, 60, open) : 110;
   const pad = FRAME_PAD * open;
   const top = (FRAME_LABEL + 14) * open;
@@ -195,8 +183,7 @@ export function computeLayout(input: LayoutInput): Layout {
   const card = new Map<number, { w: number; h: number }>();
   let tallestHead = 0;
   for (const [id, tier] of s.tier) {
-    const off = offsets.get(id) ?? 0;
-    const p = presenceAt(tier, zoom, off, settle);
+    const p = presenceAt(tier, zoom);
     const size = sizes.cards.get(id)!;
     presence.set(id, p);
     card.set(id, { w: size.w, h: size.h });

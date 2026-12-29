@@ -31,7 +31,7 @@ export function fitWidths(structure: Structure, direction: Direction, room: numb
       cards: new Map([...structure.nodes.keys()].map((id) => [id, { w: structure.groups.has(id) ? w.head : w.card, h: 90 }])),
       frameLabels, edgeLabels: new Map(), gap: w.gap,
     };
-    if (computeLayout({ structure, sizes, direction, zoom: 1, offsets: new Map(), settle: 1 }).bounds.w <= room) return w;
+    if (computeLayout({ structure, sizes, direction, zoom: 1 }).bounds.w <= room) return w;
   }
   // スマートフォンの幅で入りきらないなら、細くしてもはみ出すだけなので、1枚ずつ読める幅を保つ
   return at(room < 600 ? 0 : 1);

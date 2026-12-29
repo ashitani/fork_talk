@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { computeLayout, offsetForHops, ZOOM_MAX, type Layout } from "../src/layout/layout.ts";
+import { computeLayout, ZOOM_MAX, type Layout } from "../src/layout/layout.ts";
 import { fitWidths, type Widths } from "../src/layout/fit.ts";
-import { buildStructure, hopsFrom } from "../src/layout/structure.ts";
+import { buildStructure } from "../src/layout/structure.ts";
 import type { Chapter, Direction, GraphEdge, GraphNode } from "../src/types.ts";
 import { fakeSizes, findOverlaps, seedGraph } from "./helpers.ts";
 
@@ -9,11 +9,8 @@ const DIRS: Direction[] = ["vertical", "list", "horizontal"];
 const setup = (nodes: GraphNode[], edges: GraphEdge[], chapters: Chapter[], widths?: Widths) => {
   const structure = buildStructure(nodes, edges, chapters);
   const sizes = fakeSizes(structure, edges, widths);
-  return (zoom: number, direction: Direction = "vertical", focus = nodes[0].id, settle = 1): Layout => {
-    const hops = hopsFrom(structure, focus);
-    const offsets = new Map(nodes.map((n) => [n.id, offsetForHops(hops.get(n.id))]));
-    return computeLayout({ structure, sizes, direction, zoom, offsets, settle });
-  };
+  return (zoom: number, direction: Direction = "vertical"): Layout =>
+    computeLayout({ structure, sizes, direction, zoom });
 };
 const visible = (l: Layout) => [...l.nodes.values()].filter((n) => n.presence > 0.5).map((n) => n.id);
 
@@ -29,8 +26,8 @@ describe("見本のマップ", () => {
   const at = setup(g.nodes, g.edges, g.chapters);
 
   it("遠景は章4つだけが、等間隔の一直線に並ぶ", () => {
-    for (const dir of DIRS) for (const n of g.nodes) {
-      const l = at(0, dir, n.id);
+    for (const dir of DIRS) {
+      const l = at(0, dir);
       expect(visible(l).sort((a, b) => a - b)).toEqual([1, 9, 10, 11]);
       const boxes = [1, 9, 10, 11].map((id) => l.nodes.get(id)!);
       const mid = boxes.map((b) => (dir !== "horizontal" ? b.x + b.w / 2 : b.y + b.h / 2));
@@ -40,8 +37,12 @@ describe("見本のマップ", () => {
     }
   });
 
-  it("近景では全ノードが見える", () => {
-    for (const n of g.nodes) expect(visible(at(1, "vertical", n.id))).toHaveLength(17);
+  it("中間の段階では、本流と、その先だけが見える", () => {
+    for (const dir of DIRS) expect(visible(at(0.5, dir)).sort((a, b) => a - b)).toEqual([1, 2, 6, 7, 8, 9, 10, 11, 13, 15, 16]);
+  });
+
+  it("すべての段階では全ノードが見える", () => {
+    expect(visible(at(1))).toHaveLength(17);
   });
 
   it("本流は一直線", () => {
@@ -52,11 +53,11 @@ describe("見本のマップ", () => {
     }
   });
 
-  it("全ズーム・全中心・縦横・操作中と静止時のどれでも重ならない", () => {
+  it("どの並べ方でも、抽象度を切り替える途中も含めて重ならない", () => {
     const bad = new Set<string>();
-    for (const dir of DIRS) for (const n of g.nodes) for (const settle of [0, 0.5, 1]) {
-      for (let z = 0; z <= ZOOM_MAX + 1e-9; z += 0.05) {
-        for (const o of findOverlaps(at(z, dir, n.id, settle))) bad.add(`${dir} z=${z.toFixed(2)} s=${settle} ${o}`);
+    for (const dir of DIRS) {
+      for (let z = 0; z <= ZOOM_MAX + 1e-9; z += 0.01) {
+        for (const o of findOverlaps(at(z, dir))) bad.add(`${dir} z=${z.toFixed(2)} ${o}`);
       }
     }
     expect([...bad].slice(0, 10)).toEqual([]);
@@ -64,9 +65,9 @@ describe("見本のマップ", () => {
 
   it("ズームに対して連続に動き、急に跳ばない", () => {
     for (const dir of DIRS) {
-      let prev = at(0, dir, 6, 0);
+      let prev = at(0, dir);
       for (let z = 0.005; z <= ZOOM_MAX; z += 0.005) {
-        const l = at(z, dir, 6, 0);
+        const l = at(z, dir);
         for (const [id, n] of l.nodes) {
           // 隣との相対位置で比べる（全体の伸びは除く）
           const p = prev.nodes.get(id)!;
@@ -95,8 +96,8 @@ describe("ランダムなマップ", () => {
         if (r() < 0.15) chapters.push({ id, headId: id, badge: "①" });
       }
       const at = setup(nodes, edges, chapters, seed % 2 ? undefined : { head: 230, card: 190, gap: 16 });
-      for (const dir of DIRS) for (const settle of [0, 1]) for (const z of [0, 0.15, 0.3, 0.45, 0.55, 0.7, 0.8, 1]) {
-        for (const o of findOverlaps(at(z, dir, 1 + Math.floor(r() * size), settle))) bad.push(`seed=${seed} ${dir} z=${z} s=${settle} ${o}`);
+      for (const dir of DIRS) for (const z of [0, 0.15, 0.3, 0.45, 0.55, 0.7, 0.8, 1]) {
+        for (const o of findOverlaps(at(z, dir))) bad.push(`seed=${seed} ${dir} z=${z} ${o}`);
       }
     }
     expect(bad.slice(0, 10)).toEqual([]);
@@ -104,6 +105,11 @@ describe("ランダムなマップ", () => {
 });
 
 describe("分岐だけで育つマップ", () => {
+  it("本流がなくても、1段ずつ現れる", () => {
+    const at = setup([1, 2, 3, 4, 5].map(node), edges, []);
+    expect([0, 0.5, 1].map((z) => visible(at(z)).length)).toEqual([1, 3, 5]);
+  });
+
   const node = (id: number): GraphNode => ({ ...seedGraph().nodes[0], id, title: "題", label: "題", gist: "要旨", body: "本文", level: 1 });
   const e = (id: number, fromId: number, toId: number, kind: GraphEdge["kind"] = "branch"): GraphEdge => ({ id, fromId, toId, kind, label: "" });
   const mid = (l: Layout, id: number) => { const n = l.nodes.get(id)!; return n.x + n.w / 2; };
@@ -167,7 +173,7 @@ describe("横幅に収める", () => {
     const s = buildStructure(g.nodes, g.edges, g.chapters);
     for (const dir of ["vertical", "list"] as const) for (const room of [760, 900, 1012, 1400]) {
       const at = setup(g.nodes, g.edges, g.chapters, fitWidths(s, dir, room));
-      for (let z = 0; z <= ZOOM_MAX; z += 0.1) expect(at(z, dir, 6).bounds.w, `${dir} ${room} ${z}`).toBeLessThanOrEqual(room);
+      for (let z = 0; z <= ZOOM_MAX; z += 0.1) expect(at(z, dir).bounds.w, `${dir} ${room} ${z}`).toBeLessThanOrEqual(room);
     }
     expect(fitWidths(s, "vertical", 1400).card).toBe(300); // 余裕があるときは詰めない
   });

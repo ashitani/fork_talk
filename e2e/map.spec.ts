@@ -9,7 +9,7 @@ test.beforeEach(async ({ page }) => {
 for (const dir of ["樹形", "一覧", "横"]) {
   test(`${dir}：各粒度で重なりも欠けもない`, async ({ page }, info) => {
     await press(page, dir);
-    for (const [name, count] of [["遠景", 4], ["近景", 17]] as const) {
+    for (const [name, count] of [["大枠", 4], ["流れ", 11], ["すべて", 17]] as const) {
       await press(page, name);
       await expect(page.getByTestId("count")).toHaveText(`ノード ${count}/17`);
       expect(await problems(page), name).toEqual([]);
@@ -24,12 +24,18 @@ for (const dir of ["樹形", "一覧", "横"]) {
       await page.screenshot({ path: `test-results/shots/${info.project.name}-${dir}-${name}.png` });
     }
     await press(page, "全体");
+    // 全部のノードが地図の中に入る
+    const map = (await page.locator(".map").boundingBox())!;
+    for (const c of await page.locator(".world .card").all()) {
+      const b = (await c.boundingBox())!;
+      expect(b.x >= map.x && b.y >= map.y && b.x + b.width <= map.x + map.width && b.y + b.height <= map.y + map.height).toBe(true);
+    }
     expect(await problems(page)).toEqual([]);
   });
 }
 
 test("ノードを押すと画面の中央へ来る", async ({ page }) => {
-  await press(page, "近景");
+  await press(page, "すべて");
   const card = page.locator('[data-node="2"] .card');
   await card.click();
   await page.waitForTimeout(80);
@@ -38,27 +44,44 @@ test("ノードを押すと画面の中央へ来る", async ({ page }) => {
   await expect(card).toBeInViewport({ ratio: 0.9 });
 });
 
-test("ピンチでは手元のノードが動かずに展開する", async ({ page, isMobile }) => {
-  test.skip(isMobile, "ホイールなし");
-  const card = page.locator('[data-node="9"]');
-  const mid = async () => { const b = (await card.boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2]; };
-  const before = await mid();
-  await page.mouse.move(before[0], before[1]);
+test("ピンチでは出ているノードは変わらず、手元の一点を中心に拡大・縮小する", async ({ page, isMobile }) => {
+  test.skip(isMobile, "トラックパッドなし");
+  await press(page, "すべて");
+  const at = async (id: number) => (await page.locator(`[data-node="${id}"]`).boundingBox())!;
+  const a = await at(2);
+  const other = await at(1);
+  const [x, y] = [a.x + a.width / 2, a.y + a.height / 2];
+  await page.mouse.move(x, y);
   // トラックパッドのピンチは ctrl つきのホイールとして届く
-  await page.keyboard.down("Control");
-  for (let i = 0; i < 12; i++) { await page.mouse.wheel(0, -12); await page.waitForTimeout(16); }
-  await page.keyboard.up("Control");
-  await page.waitForTimeout(250);
-  await idle(page);
+  const pinch = async (d: number) => {
+    await page.keyboard.down("Control");
+    for (let i = 0; i < 6; i++) await page.mouse.wheel(0, d);
+    await page.keyboard.up("Control");
+    await page.waitForTimeout(150);
+  };
+  await pinch(10);
+  const b = await at(2);
+  expect(b.width / a.width).toBeCloseTo(Math.exp(-0.6), 2);
+  expect(Math.hypot(b.x + b.width / 2 - x, b.y + b.height / 2 - y)).toBeLessThan(2);
+  expect((await at(1)).height / other.height).toBeCloseTo(Math.exp(-0.6), 2);
   await expect(page.getByTestId("count")).toHaveText("ノード 17/17");
-  const after = await mid();
-  expect(Math.hypot(after[0] - before[0], after[1] - before[1])).toBeLessThan(2);
+  await expect(page.getByRole("button", { name: "すべて" })).toHaveAttribute("aria-pressed", "true");
   expect(await problems(page)).toEqual([]);
+  // 抽象度を変えても、大きさはそのまま
+  await expect(page.getByRole("button", { name: "55%" })).toBeVisible();
+  await press(page, "流れ");
+  await expect(page.getByTestId("count")).toHaveText("ノード 11/17");
+  await press(page, "55%");
+  await expect(page.getByRole("button", { name: "100%" })).toBeVisible();
+  await press(page, "拡大");
+  await expect(page.getByRole("button", { name: "125%" })).toBeVisible();
+  await press(page, "縮小");
+  await expect(page.getByRole("button", { name: "100%" })).toBeVisible();
 });
 
 test("スクロールでは地図が動くだけで、端で止まる", async ({ page, isMobile }) => {
   test.skip(isMobile, "ホイールなし");
-  await press(page, "近景");
+  await press(page, "すべて");
   const at = async (id: number) => (await page.locator(`[data-node="${id}"]`).boundingBox())!;
   const map = (await page.locator(".map").boundingBox())!;
   await page.mouse.move(map.x + 300, map.y + 400);
@@ -67,7 +90,7 @@ test("スクロールでは地図が動くだけで、端で止まる", async ({
   await expect.poll(async () => Math.round((await at(1)).y - a.y)).toBe(-200);
   const b = await at(1);
   expect([b.x, b.width, b.height]).toEqual([a.x, a.width, a.height]);
-  await expect(page.getByRole("button", { name: "近景" })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("button", { name: "すべて" })).toHaveAttribute("aria-pressed", "true");
   // 下の端まで行くと止まり、最後のノードは見えたまま
   for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 1000);
   await page.waitForTimeout(200);
@@ -75,7 +98,7 @@ test("スクロールでは地図が動くだけで、端で止まる", async ({
   expect(end.y + end.height).toBeLessThanOrEqual(map.y + map.height);
   expect(end.y).toBeGreaterThan(map.y + map.height / 2);
   // 粒度のボタンを押しても、元の場所へ跳ばずにいま見ている所が残る
-  await press(page, "近景");
+  await press(page, "すべて");
   await expect(page.locator('[data-node="1"]')).not.toBeInViewport();
   await expect(page.locator('[data-node="11"]')).toBeInViewport();
   await page.mouse.move(map.x + 300, map.y + 400);
@@ -84,25 +107,9 @@ test("スクロールでは地図が動くだけで、端で止まる", async ({
   expect((await at(1)).y).toBeLessThan(map.y + 150);
 });
 
-test("開いた直後にピンチしても、手元のノードが中心になる", async ({ page, isMobile }) => {
-  test.skip(isMobile, "ホイールなし");
-  // 読み込みからの経過時間を、開いた直後に見せかける
-  await page.addInitScript(() => { const now = performance.now.bind(performance); const t0 = now(); performance.now = () => (now() - t0) / 20; });
-  await page.reload();
-  const node = page.locator('[data-node="9"]');
-  const a = (await node.boundingBox())!;
-  await page.mouse.move(a.x + a.width / 2, a.y + a.height / 2);
-  await page.keyboard.down("Control");
-  await page.mouse.wheel(0, -120);
-  await page.keyboard.up("Control");
-  await page.waitForTimeout(600);
-  const b = (await node.boundingBox())!;
-  expect(Math.abs(b.y + b.height / 2 - a.y - a.height / 2)).toBeLessThan(3);
-});
-
 test("ドラッグすると、余白でもカードの上でも地図だけが動く", async ({ page, isMobile }) => {
   test.skip(isMobile, "マウスなし");
-  await press(page, "近景");
+  await press(page, "すべて");
   const at = async (id: number) => (await page.locator(`[data-node="${id}"]`).boundingBox())!;
   const drag = async (x: number, y: number) => {
     const before = [await at(1), await at(2)];
@@ -122,7 +129,7 @@ test("ドラッグすると、余白でもカードの上でも地図だけが�
 
 test("パネルの幅を変えられ、地図は収まり直し、幅は残る", async ({ page, isMobile }, info) => {
   test.skip(isMobile, "下部シート");
-  await press(page, "近景");
+  await press(page, "すべて");
   const panel = page.locator(".panel");
   const width = async () => (await panel.boundingBox())!.width;
   const grip = page.getByRole("separator", { name: "パネルの幅" });

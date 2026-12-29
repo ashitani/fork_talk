@@ -15,7 +15,7 @@ const undo = async (page: Page) => { await page.getByRole("button", { name: "元
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(count(page)).toHaveText("ノード 4/17");
-  await press(page, "近景");
+  await press(page, "すべて");
 });
 // 各テストは最後に「元に戻す」で初期状態へ返す
 

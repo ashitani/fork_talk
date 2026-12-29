@@ -11,7 +11,7 @@ const send = async (page: Page, text: string) => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await press(page, "近景");
+  await press(page, "すべて");
 });
 
 test("ノードで会話し、育った話を子ノードへ切り分ける", async ({ page }, info) => {
@@ -104,7 +104,7 @@ test("書きかけはチャットごとに残り、ノードのチャットか�
   await page.getByRole("tab", { name: "ノード", exact: true }).click();
   await expect(box(page)).toHaveValue("書きかけ乙");
   await page.reload();
-  await press(page, "近景");
+  await press(page, "すべて");
   await talk();
   await expect(box(page)).toHaveValue("書きかけ甲");
   await send(page, "操作の話をまとめて");
@@ -144,7 +144,7 @@ test("入力欄は書いた量に合わせて伸び、つまんで決めた高�
   await card(page, "日当たりで場所を選ぶ").click();
   expect(await height()).toBe(start + 150);
   await page.reload();
-  await press(page, "近景");
+  await press(page, "すべて");
   await card(page, "室内に照明は必要か").click();
   expect(await height()).toBe(start + 150);
   // 上限まで引いても、送信ボタンと会話の場所は残る
@@ -187,7 +187,7 @@ test("音声で入力する。オンは続き、沈黙で切れても続き、�
   type W = { rec: { hear(...t: string[]): void; onend(): void; onerror(e: object): void }; old: W["rec"]; sent: W["rec"]; asked: string[]; track?: object };
   const ready = page.getByPlaceholder("話してください…");
   await page.reload();
-  await press(page, "近景");
+  await press(page, "すべて");
   await page.locator('[data-node="2"] .card').click();
   const mic = page.getByRole("button", { name: "音声入力" });
   await box(page).fill("前置き。");
@@ -227,7 +227,7 @@ test("音声で入力する。オンは続き、沈黙で切れても続き、�
   await mic.click();
   await expect(mic).toHaveAttribute("aria-pressed", "false");
   await page.getByRole("tab", { name: "ノード", exact: true }).click();
-  await press(page, "近景");
+  await press(page, "すべて");
   await page.locator('[data-node="2"] .card').click();
   await expect(mic).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByText("「前置き。苗を分けて日なたに置くことにする」への返事です。")).toBeVisible();

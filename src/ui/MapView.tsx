@@ -1,28 +1,30 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
-import { computeLayout, offsetForHops, smooth, ZOOM_MAX, type Layout, type Point } from "../layout/layout.ts";
-import { buildStructure, hopsFrom } from "../layout/structure.ts";
+import { computeLayout, smooth, ZOOM_MAX, type Layout, type Point } from "../layout/layout.ts";
+import { buildStructure } from "../layout/structure.ts";
 import type { Direction, Graph } from "../types.ts";
 import { Heading, Tags } from "./Card.tsx";
 import { FrameLabel, useSizes } from "./useSizes.tsx";
 
-export interface MapHandle { zoomTo(zoom: number): void; fit(): void; show(id: number): void }
-export interface MapStatus { stage: 0 | 1; visible: number }
+export interface MapHandle { zoomTo(zoom: number): void; show(id: number): void }
+export interface MapStatus { zoom: number; visible: number }
 
 const EDGE_MARGIN = 32;
+const SCALE_MIN = 0.15;
+const SCALE_MAX = 2;
 const CIRCLED = /^[①-⑳]$/;
 const badgeText = (b: string) => (CIRCLED.test(b) ? String(b.charCodeAt(0) - 0x2460 + 1) : b);
 
 interface Sim {
+  /** 抽象度。どこまでのノードを出すか */
   zoom: number;
   zoomTarget: number;
-  settle: number;
-  offsets: Map<number, number>;
+  /** 表示の大きさ。1 が等倍 */
+  scale: number;
   focus: number;
-  /** 中心ノードの画面上の位置。ズーム中もここは動かない */
+  /** 中心ノードの画面上の位置。抽象度を変えてもここは動かない */
   at: Point;
-  /** ボタンやクリックでの移動。at を目的地へ寄せていく */
-  glide: { from: Point; t: number } | null;
-  lastInput: number;
+  /** ボタンやクリックでの移動。at と scale を目的地へ寄せていく。to がなければ中心ノードを見やすい所に置く */
+  glide: { from: Point; to: Point | null; scale: [number, number]; t: number } | null;
 }
 
 export function MapView({ graph, direction, selected, onStatus, onSelect, ref }: {
@@ -36,34 +38,30 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const frame = useRef(0);
 
-  const goalOffsets = (focus: number) => {
-    const hops = hopsFrom(structure, focus);
-    return new Map(graph.nodes.map((n) => [n.id, offsetForHops(hops.get(n.id))]));
-  };
   const sim = useRef<Sim>(null as unknown as Sim);
   if (!sim.current && graph.nodes.length) {
-    const focus = structure.roots[0];
-    sim.current = { zoom: 0, zoomTarget: 0, settle: 1, offsets: goalOffsets(focus), focus, at: { x: 0, y: 0 }, glide: null, lastInput: -Infinity };
+    sim.current = { zoom: 0, zoomTarget: 0, scale: 1, focus: structure.roots[0], at: { x: 0, y: 0 }, glide: null };
   }
   const s = sim.current;
   if (!structure.nodes.has(s.focus)) s.focus = structure.roots[0];
 
-  const layoutAt = (zoom: number, offsets: Map<number, number>, settle: number) => computeLayout({
-    structure, sizes: sizes!, direction, zoom, offsets, settle,
+  const layoutAt = (zoom: number) => computeLayout({
+    structure, sizes: sizes!, direction, zoom,
   });
   const centerOf = (l: Layout, id: number): Point => {
     const n = l.nodes.get(id)!;
     return { x: n.x + n.w / 2, y: n.y + n.h / 2 };
   };
   /** 全体が入る軸は中央に、入らない軸は中心ノードを中央に置く */
-  const restingPlace = (l: Layout, focus: number): Point => {
+  const restingPlace = (l: Layout, focus: number, scale: number): Point => {
     const c = centerOf(l, focus);
     const axis = (size: number, lo: number, len: number, p: number) => {
-      if (len + EDGE_MARGIN * 2 <= size) return (size - len) / 2 - lo + p;
+      if (len + EDGE_MARGIN * 2 <= size + 1) return (size - len) / 2 - lo + p;
       const pan = size / 2 - p;
       return Math.min(EDGE_MARGIN - lo, Math.max(size - EDGE_MARGIN - lo - len, pan)) + p;
     };
-    return { x: axis(view.w, l.bounds.x, l.bounds.w, c.x), y: axis(view.h, l.bounds.y, l.bounds.h, c.y) };
+    const k = scale;
+    return { x: axis(view.w, l.bounds.x * k, l.bounds.w * k, c.x * k), y: axis(view.h, l.bounds.y * k, l.bounds.h * k, c.y * k) };
   };
 
   // 最新の値を使う 1 フレーム分の処理
@@ -71,22 +69,16 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
   step.current = () => {
     if (!sizes || !s) return false;
     const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const ease = (a: number, b: number, k: number) => (calm || Math.abs(b - a) < 0.002 ? b : a + (b - a) * k);
-    s.zoom = ease(s.zoom, s.zoomTarget, 0.16);
-    const idle = s.zoom === s.zoomTarget && performance.now() - s.lastInput > 160;
-    s.settle = ease(s.settle, idle ? 1 : 0, 0.18);
-    let moving = !idle || s.settle !== 1;
-    for (const [id, goal] of goalOffsets(s.focus)) {
-      const v = ease(s.offsets.get(id) ?? goal, goal, 0.16);
-      s.offsets.set(id, v);
-      if (v !== goal) moving = true;
-    }
+    s.zoom = calm || Math.abs(s.zoomTarget - s.zoom) < 0.002 ? s.zoomTarget : s.zoom + (s.zoomTarget - s.zoom) * 0.16;
+    let moving = s.zoom !== s.zoomTarget;
     if (s.glide) {
-      s.glide.t = calm ? 1 : Math.min(1, s.glide.t + 1 / 32);
-      const goal = restingPlace(layoutAt(s.zoom, s.offsets, s.settle), s.focus);
-      const k = smooth(0, 1, s.glide.t);
-      s.at = { x: s.glide.from.x + (goal.x - s.glide.from.x) * k, y: s.glide.from.y + (goal.y - s.glide.from.y) * k };
-      if (s.glide.t < 1) moving = true;
+      const g = s.glide;
+      g.t = calm ? 1 : Math.min(1, g.t + 1 / 32);
+      const k = smooth(0, 1, g.t);
+      const goal = g.to ?? restingPlace(layoutAt(s.zoom), s.focus, g.scale[1]);
+      s.scale = g.scale[0] + (g.scale[1] - g.scale[0]) * k;
+      s.at = { x: g.from.x + (goal.x - g.from.x) * k, y: g.from.y + (goal.y - g.from.y) * k };
+      if (g.t < 1) moving = true;
       else if (!moving) s.glide = null;
     }
     redraw();
@@ -117,7 +109,7 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
     placed.current = { direction, ...view };
     // 移動して中心ノードが画面の外にあるなら、いま見ている所を保つ
     if (was.w && offscreen(was)) setFocus(nearest(live.current.layout!, live.current.pan, was.w / 2, was.h / 2));
-    const goal = restingPlace(layoutAt(s.zoom, s.offsets, s.settle), s.focus);
+    const goal = restingPlace(layoutAt(s.zoom), s.focus, s.scale);
     // パネルの幅を変えただけなら、上下には動かさない
     s.at = was.direction === direction && was.h === view.h ? { x: goal.x, y: s.at.y } : goal;
     s.glide = null;
@@ -126,9 +118,10 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
   // 編集のあとは、中心ノードの画面上の位置を保ったまま描き直す
   useEffect(wake, [graph]);
 
-  const layout = sizes && view.w && s ? layoutAt(s.zoom, s.offsets, s.settle) : null;
+  const layout = sizes && view.w && s ? layoutAt(s.zoom) : null;
   const c = layout ? centerOf(layout, s.focus) : { x: 0, y: 0 };
-  const pan = s ? { x: s.at.x - c.x, y: s.at.y - c.y } : c;
+  const scale = s?.scale ?? 1;
+  const pan = s ? { x: s.at.x - c.x * scale, y: s.at.y - c.y * scale } : c;
   const live = useRef({ layout, pan });
   live.current = { layout, pan };
 
@@ -138,22 +131,26 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
     if (!l) return;
     const q = centerOf(l, id);
     s.focus = id;
-    s.at = { x: q.x + p.x, y: q.y + p.y };
+    s.at = { x: q.x * s.scale + p.x, y: q.y * s.scale + p.y };
   };
-  const glide = () => { s.glide = { from: { ...s.at }, t: 0 }; wake(); };
+  const glide = (scale = s.glide?.scale[1] ?? s.scale, to: Point | null = null) => {
+    s.glide = { from: { ...s.at }, to, scale: [s.scale, scale], t: 0 };
+    wake();
+  };
+  /** 画面の一点を動かさずに倍率を変えたときの、中心ノードの位置 */
+  const around = (x: number, y: number, scale: number): Point => {
+    const r = scale / s.scale;
+    return { x: x + (s.at.x - x) * r, y: y + (s.at.y - y) * r };
+  };
   const zoomTo = (zoom: number) => {
     s.zoomTarget = Math.min(ZOOM_MAX, Math.max(0, zoom));
     glide();
   };
+  /** 出ているノードの全体が入る大きさにする。小さい地図を等倍より大きくはしない */
   const fit = () => {
     if (!sizes) return;
-    const goals = goalOffsets(s.focus);
-    let best = 0;
-    for (let z = 0; z <= ZOOM_MAX; z += 0.05) {
-      const b = layoutAt(z, goals, 1).bounds;
-      if (b.w + EDGE_MARGIN * 2 <= view.w && b.h + EDGE_MARGIN * 2 <= view.h) best = z;
-    }
-    zoomTo(best);
+    const b = layoutAt(s.zoomTarget).bounds;
+    glide(Math.min(1, (view.w - EDGE_MARGIN * 2) / b.w, (view.h - EDGE_MARGIN * 2) / b.h));
   };
   /** 追加直後のノードはまだ寸法がないので、描けるようになってから寄る */
   const pending = useRef<number | null>(null);
@@ -173,30 +170,32 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
     let bestD = Infinity;
     for (const n of l.nodes.values()) {
       if (n.presence < 0.5) continue;
-      const dx = Math.max(n.x + p.x - x, 0, x - n.x - p.x - n.w);
-      const dy = Math.max(n.y + p.y - y, 0, y - n.y - p.y - n.h);
+      const k = s.scale;
+      const dx = Math.max(n.x * k + p.x - x, 0, x - (n.x + n.w) * k - p.x);
+      const dy = Math.max(n.y * k + p.y - y, 0, y - (n.y + n.h) * k - p.y);
       if (Math.hypot(dx, dy) < bestD) { bestD = Math.hypot(dx, dy); best = n.id; }
     }
     return best;
   };
   const offscreen = (v: { w: number; h: number }) => s.at.x < 0 || s.at.y < 0 || s.at.x > v.w || s.at.y > v.h;
-  /** ボタンでのズーム。中心ノードが画面の外なら、いま見ている所を中心にする */
-  const zoomHere = (zoom: number) => {
+  /** 中心ノードが画面の外なら、いま見ている所を中心にする */
+  const recenter = () => {
     const { layout: l, pan: p } = live.current;
     if (l && offscreen(view)) setFocus(nearest(l, p, view.w / 2, view.h / 2));
-    zoomTo(zoom);
   };
-  useImperativeHandle(ref, () => ({ zoomTo: zoomHere, fit, show }));
+  useImperativeHandle(ref, () => ({ zoomTo: (zoom) => { recenter(); zoomTo(zoom); }, show }));
+  const stepScale = (ratio: number) => {
+    const goal = Math.min(SCALE_MAX, Math.max(SCALE_MIN, (s.glide?.scale[1] ?? s.scale) * ratio));
+    glide(goal, around(view.w / 2, view.h / 2, goal));
+  };
 
-  /** 手元の位置に一番近い、見えているノードを中心にしてズームする */
-  const zoomBy = (delta: number, x: number, y: number) => {
-    const { layout: l, pan: p } = live.current;
-    if (!l) return;
-    if (performance.now() - s.lastInput > 400) setFocus(nearest(l, p, x, y));
+  /** ピンチ。手元の一点を動かさずに拡大・縮小する */
+  const pinchBy = (ratio: number, x: number, y: number) => {
+    const next = Math.min(SCALE_MAX, Math.max(Math.min(SCALE_MIN, s.scale), s.scale * ratio));
+    s.at = around(x, y, next);
+    s.scale = next;
     s.glide = null;
-    s.lastInput = performance.now();
-    s.zoomTarget = Math.min(ZOOM_MAX, Math.max(0, s.zoomTarget + delta));
-    wake();
+    redraw();
   };
   const panBy = (dx: number, dy: number) => {
     s.glide = null;
@@ -214,13 +213,11 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
       const b = size - EDGE_MARGIN - lo - len;
       return Math.min(Math.max(a, b, pan), Math.max(Math.min(a, b, pan), pan + d)) - pan;
     };
-    // 次のズームは、移動した先で手元のノードを選び直す
-    s.lastInput = -Infinity;
-    panBy(limit(dx, view.w, l.bounds.x, l.bounds.w, s.at.x - at.x), limit(dy, view.h, l.bounds.y, l.bounds.h, s.at.y - at.y));
+    panBy(limit(dx, view.w, l.bounds.x * s.scale, l.bounds.w * s.scale, s.at.x - at.x * s.scale), limit(dy, view.h, l.bounds.y * s.scale, l.bounds.h * s.scale, s.at.y - at.y * s.scale));
   };
 
-  const input = useRef({ zoomBy, scrollBy });
-  input.current = { zoomBy, scrollBy };
+  const input = useRef({ pinchBy, scrollBy });
+  input.current = { pinchBy, scrollBy };
   useEffect(() => {
     const el = host.current!;
     const local = (e: { clientX: number; clientY: number }) => {
@@ -233,7 +230,7 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
       // トラックパッドのピンチは ctrl つきのホイールとして届く。マウスでは ctrl か ⌘ を押しながら回す
       if (e.ctrlKey || e.metaKey) {
         const d = Math.max(-25, Math.min(25, e.deltaY * unit));
-        input.current.zoomBy(-d * 0.012, ...local(e));
+        input.current.pinchBy(Math.exp(-d * 0.01), ...local(e));
       } else if (e.shiftKey && !e.deltaX) input.current.scrollBy(-e.deltaY * unit, 0);
       else input.current.scrollBy(-e.deltaX * unit, -e.deltaY * unit);
     };
@@ -244,7 +241,7 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
     const gestureChange = (e: Event) => {
       e.preventDefault();
       const g = e as GestureEvent;
-      input.current.zoomBy(Math.log2(g.scale / scale) * 1.2, ...local(g));
+      input.current.pinchBy(g.scale / scale, ...local(g));
       scale = g.scale;
     };
     el.addEventListener("wheel", wheel, { passive: false });
@@ -277,7 +274,8 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
     if (other) {
       const ratio = Math.hypot(now.x - other.x, now.y - other.y) / Math.max(1, Math.hypot(prev.x - other.x, prev.y - other.y));
       const r = host.current!.getBoundingClientRect();
-      zoomBy(Math.log2(Math.max(0.1, ratio)) * 1.2, (now.x + other.x) / 2 - r.left, (now.y + other.y) / 2 - r.top);
+      panBy((now.x - prev.x) / 2, (now.y - prev.y) / 2);
+      pinchBy(ratio, (now.x + other.x) / 2 - r.left, (now.y + other.y) / 2 - r.top);
     } else panBy(now.x - prev.x, now.y - prev.y);
     pointers.current.set(e.pointerId, now);
   };
@@ -291,21 +289,20 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
 
   /** 枠の左端が画面の外にあっても、章の名前は見える所に留める */
   const stick = (f: Layout["frames"][number]) =>
-    Math.max(f.label.x, Math.min(8 - pan.x, f.x + f.w - f.label.w - 8));
+    Math.max(f.label.x, Math.min((8 - pan.x) / scale, f.x + f.w - f.label.w - 8));
 
   // ヘッダーの表示
   const shown = layout ? [...layout.nodes.values()].filter((n) => n.id > 0 && n.presence > 0.5).length : 0;
-  const z = s?.zoom ?? 0;
-  const stage = z < 0.5 ? 0 : 1;
-  useEffect(() => onStatus({ stage, visible: shown }), [stage, shown, onStatus]);
+  const zoom = s?.zoomTarget ?? 0;
+  useEffect(() => onStatus({ zoom, visible: shown }), [zoom, shown, onStatus]);
 
   return (
     <div className="map" ref={host} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
       onClick={(e) => { if (!dragged.current && !(e.target as HTMLElement).closest("[data-node]")) onSelect(null); }}
-      data-idle={s && s.settle === 1 && !s.glide ? "true" : "false"}>
+      data-idle={s && s.zoom === s.zoomTarget && !s.glide ? "true" : "false"}>
       {probe}
       {layout && (
-        <div className="world" style={{ transform: `translate(${pan.x}px, ${pan.y}px)` }}>
+        <div className="world" style={{ transform: `translate(${pan.x}px, ${pan.y}px) scale(${scale})` }}>
           {layout.frames.map((f) => f.opacity > 0.01 && (
             <div key={f.id} className="frame" style={{ left: f.x, top: f.y, width: f.w, height: f.h, opacity: f.opacity }} />
           ))}
@@ -353,6 +350,12 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
           })}
         </div>
       )}
+      <div className="seg scale" role="group" aria-label="表示の大きさ" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+        <button aria-label="縮小" onClick={() => stepScale(0.8)}>−</button>
+        <button title="等倍に戻す" onClick={() => { recenter(); glide(1); }}>{Math.round(scale * 100)}%</button>
+        <button aria-label="拡大" onClick={() => stepScale(1.25)}>＋</button>
+        <button title="地図全体が入る大きさにする" onClick={fit}>全体</button>
+      </div>
     </div>
   );
 }

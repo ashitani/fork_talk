@@ -23,9 +23,7 @@ body { background: var(--bg); color: var(--ink); overflow: hidden; }
 header { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 16px; background: var(--bar); border-bottom: 1px solid var(--line); z-index: 1; }
 h1 { font-size: 18px; white-space: nowrap; }
 header select { font: inherit; font-size: 14px; color: inherit; background: var(--inner); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; flex: 0 1 360px; min-width: 120px; }
-.status { font-size: 14px; color: var(--soft); margin-right: auto; white-space: nowrap; }
-.status b { color: var(--ink); }
-.status span + span { margin-left: 12px; font-variant-numeric: tabular-nums; }
+.status { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--soft); margin-right: auto; white-space: nowrap; }
 .seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { font: inherit; font-size: 14px; color: inherit; background: none; border: 0; padding: 7px 13px; cursor: pointer; }
 .seg button + button { border-left: 1px solid var(--line); }
@@ -37,7 +35,9 @@ header select { font: inherit; font-size: 14px; color: inherit; background: var(
 
 .map { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .map:active { cursor: grabbing; }
-.world { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.scale { position: absolute; right: 14px; bottom: 14px; z-index: 1; background: var(--bar); cursor: default; }
+.scale button { min-width: 38px; font-variant-numeric: tabular-nums; }
 .probe { position: absolute; visibility: hidden; left: 0; top: 0; width: 0; height: 0; overflow: hidden; }
 .probe .card { height: auto; }
 
@@ -153,8 +153,6 @@ dialog p { font-size: 14px; line-height: 1.7; color: var(--soft); }
 @media (max-width: 1600px) {
   header { gap: 8px 10px; }
   header select { flex-basis: 240px; }
-  .status .stage { display: none; }
-  .status span + span { margin: 0; }
 }
 @media (max-width: 720px) {
   .app { height: 100dvh; }

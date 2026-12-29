@@ -138,13 +138,14 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters:
   const levels = plan(arrangeLevels);
   const plans = { vertical: levels, list: plan(arrangeList), horizontal: levels };
 
-  // 本流は自分の抽象度、脇道は親より先に現れない
+  // 抽象度。章の頭が 0、本流が 1、そこからの枝が 2。本流のない所では、枝を1段ごとに下げる
   const tier = new Map<number, number>();
   for (const n of order) {
-    const level = Math.min(3, Math.max(1, byId.get(n)!.level));
-    if (heads.has(n)) tier.set(n, 0);
-    else if (plans.vertical.cell.get(n)!.side === 0) tier.set(n, Math.min(2, level));
-    else tier.set(n, Math.min(3, Math.max(2, level, tier.get(parent.get(n)!)!)));
+    const p = parent.get(n)!;
+    if (heads.has(n) || p === null) { tier.set(n, 0); continue; }
+    const above = tier.get(p)!;
+    const main = next.get(p) ?? null;
+    tier.set(n, Math.min(2, main === n ? Math.max(1, above) : main === null ? above + 1 : Math.max(1, above) + 1));
   }
 
   return { nodes: byId, parent, children, next, treeEdge, extraEdges, groupOf, groups, groupParent, roots, plans, tier, neighbors };
@@ -219,17 +220,4 @@ function arrangeList(
   };
   const rows = place(root, 0, 0);
   return { root, cells, arrange, rows };
-}
-
-export function hopsFrom(s: Structure, focus: number): Map<number, number> {
-  const hops = new Map([[focus, 0]]);
-  const queue = [focus];
-  for (let i = 0; i < queue.length; i++) {
-    for (const n of s.neighbors.get(queue[i]) ?? []) {
-      if (hops.has(n)) continue;
-      hops.set(n, hops.get(queue[i])! + 1);
-      queue.push(n);
-    }
-  }
-  return hops;
 }

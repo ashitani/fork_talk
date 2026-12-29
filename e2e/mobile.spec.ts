@@ -3,7 +3,7 @@ import { idle, press, problems } from "./helpers.ts";
 
 test("下部シートを開いても、選んだノードが見えている", async ({ page }) => {
   await page.goto("/");
-  await press(page, "近景");
+  await press(page, "すべて");
   await page.screenshot({ path: "test-results/shots/iphone-閉.png" });
   const card = page.locator('[data-node="2"] .card');
   await card.tap();
@@ -23,7 +23,7 @@ test("下部シートを開いても、選んだノードが見えている", as
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
-test("2本指のピンチで、間のノードが展開する", async ({ page }) => {
+test("2本指のピンチで拡大する", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("count")).toHaveText("ノード 4/17");
   await page.locator(".map").evaluate(async (el) => {
@@ -35,7 +35,7 @@ test("2本指のピンチで、間のノードが展開する", async ({ page })
     for (let d = 40; d <= 130; d += 6) { fire("pointermove", 1, -d); fire("pointermove", 2, d); await new Promise(requestAnimationFrame); }
     fire("pointerup", 1, -130); fire("pointerup", 2, 130);
   });
-  await page.waitForTimeout(250);
   await idle(page);
-  await expect(page.getByTestId("count")).toHaveText("ノード 17/17");
+  await expect(page.getByRole("button", { name: "200%" })).toBeVisible();
+  await expect(page.getByTestId("count")).toHaveText("ノード 4/17");
 });
