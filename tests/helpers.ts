@@ -14,14 +14,13 @@ export function seedGraph() {
   };
 }
 
-export function fakeSizes(s: Structure, edges: GraphEdge[], widths: Widths = { head: 440, card: 340, gap: 48 }): Sizes {
+export function fakeSizes(s: Structure, edges: GraphEdge[], widths: Widths = { head: 360, card: 300, gap: 48 }): Sizes {
   const lines = (t: string, per: number) => Math.max(1, Math.ceil(t.length / per));
   return {
     cards: new Map([...s.nodes.values()].map((n) => {
       const w = s.groups.has(n.id) ? widths.head : widths.card;
       const per = w / 18;
-      const base = 56 + 26 * lines(n.label, per);
-      return [n.id, { w, h: [base, base + 24 * lines(n.gist, per), 56 + 26 * lines(n.title, per) + 24 * lines(n.body, per)] }];
+      return [n.id, { w, h: 56 + 26 * lines(n.label, per) }];
     })),
     frameLabels: new Map([...s.groups.keys()].map((g) => [g, 40 + 14 * s.nodes.get(g)!.label.length])),
     edgeLabels: new Map(edges.map((e) => [e.id, e.label ? 14 + 12 * e.label.length : 0])),

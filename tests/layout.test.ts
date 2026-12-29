@@ -40,8 +40,8 @@ describe("見本のマップ", () => {
     }
   });
 
-  it("中景と近景では全ノードが見える", () => {
-    for (const n of g.nodes) for (const z of [1, 2]) expect(visible(at(z, "vertical", n.id))).toHaveLength(17);
+  it("近景では全ノードが見える", () => {
+    for (const n of g.nodes) expect(visible(at(1, "vertical", n.id))).toHaveLength(17);
   });
 
   it("本流は一直線", () => {
@@ -95,7 +95,7 @@ describe("ランダムなマップ", () => {
         if (r() < 0.15) chapters.push({ id, headId: id, badge: "①" });
       }
       const at = setup(nodes, edges, chapters, seed % 2 ? undefined : { head: 230, card: 190, gap: 16 });
-      for (const dir of DIRS) for (const settle of [0, 1]) for (const z of [0, 0.3, 0.55, 0.8, 1, 1.5, 2, 2.8]) {
+      for (const dir of DIRS) for (const settle of [0, 1]) for (const z of [0, 0.15, 0.3, 0.45, 0.55, 0.7, 0.8, 1]) {
         for (const o of findOverlaps(at(z, dir, 1 + Math.floor(r() * size), settle))) bad.push(`seed=${seed} ${dir} z=${z} s=${settle} ${o}`);
       }
     }
@@ -169,7 +169,7 @@ describe("横幅に収める", () => {
       const at = setup(g.nodes, g.edges, g.chapters, fitWidths(s, dir, room));
       for (let z = 0; z <= ZOOM_MAX; z += 0.1) expect(at(z, dir, 6).bounds.w, `${dir} ${room} ${z}`).toBeLessThanOrEqual(room);
     }
-    expect(fitWidths(s, "vertical", 1400).card).toBe(340); // 余裕があるときは詰めない
+    expect(fitWidths(s, "vertical", 1400).card).toBe(300); // 余裕があるときは詰めない
   });
 });
 

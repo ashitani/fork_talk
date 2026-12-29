@@ -6,7 +6,7 @@ export interface Widths { head: number; card: number; gap: number }
 
 /** これより細いと1行が数文字になって読みにくい。ここまで詰めても入らない分は、はみ出させる */
 const MIN = { head: 230, card: 190, gap: 16 };
-const MAX = { head: 440, card: 340, gap: 48 };
+const MAX = { head: 360, card: 300, gap: 48 };
 
 /** 章名のラベルの幅の上限。長い章名が枠を押し広げて、画面からはみ出さないようにする */
 export const labelLimit = (room: number) => Math.max(90, Math.round(room / 2) - 48);
@@ -28,7 +28,7 @@ export function fitWidths(structure: Structure, direction: Direction, room: numb
   for (let i = 0; i <= 10; i++) {
     const w = at(i / 10);
     const sizes: Sizes = {
-      cards: new Map([...structure.nodes.keys()].map((id) => [id, { w: structure.groups.has(id) ? w.head : w.card, h: [60, 100, 200] }])),
+      cards: new Map([...structure.nodes.keys()].map((id) => [id, { w: structure.groups.has(id) ? w.head : w.card, h: 90 }])),
       frameLabels, edgeLabels: new Map(), gap: w.gap,
     };
     if (computeLayout({ structure, sizes, direction, zoom: 1, offsets: new Map(), settle: 1 }).bounds.w <= room) return w;

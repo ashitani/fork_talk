@@ -4,8 +4,8 @@ import type { Structure, Tree } from "./structure.ts";
 export interface Rect { x: number; y: number; w: number; h: number }
 export interface Point { x: number; y: number }
 
-/** カードの実寸。h は [見出しのみ, 見出し+要旨, 全文+本文] */
-export interface CardSize { w: number; h: [number, number, number] }
+/** カードの実寸 */
+export interface CardSize { w: number; h: number }
 export interface Sizes {
   cards: Map<number, CardSize>;
   /** 章の大枠ラベルの幅 */
@@ -20,7 +20,7 @@ export interface LayoutInput {
   structure: Structure;
   sizes: Sizes;
   direction: Direction;
-  /** 0 遠景 / 1 中景 / 2 近景 */
+  /** 0 遠景（章だけ） 〜 1 近景（全ノード） */
   zoom: number;
   /** 中心ノードからの近さによるズームの上乗せ */
   offsets: Map<number, number>;
@@ -32,8 +32,6 @@ export interface NodeBox extends Rect {
   id: number;
   /** 0..1 存在量 */
   presence: number;
-  /** 0..2 詳しさ */
-  detail: number;
   /** 章の頭が配下を畳んでいる度合い */
   folded: number;
 }
@@ -45,7 +43,7 @@ export interface EdgePath {
 }
 export interface Layout { nodes: Map<number, NodeBox>; frames: FrameBox[]; edges: EdgePath[]; bounds: Rect }
 
-export const ZOOM_MAX = 2.8;
+export const ZOOM_MAX = 1;
 /** バッジのはみ出しと重なり表現が収まる、カード周囲の余白 */
 export const MARGIN = 12;
 const FRAME_PAD = 16;
@@ -70,17 +68,6 @@ export function presenceAt(tier: number, zoom: number, offset: number, settle: n
   if (tier === 0) return 1;
   const p = smooth(tier * 0.2, tier * 0.2 + 0.3, zoom + clamp(offset, -0.1, 0.15));
   return lerp(p, Math.round(p), settle);
-}
-
-export function detailAt(isHead: boolean, zoom: number, offset: number, settle: number): number {
-  const raw = clamp(zoom + offset, isHead ? 1 : 0, 2);
-  const base = Math.floor(raw);
-  const d = base + smooth(0.35, 0.65, raw - base);
-  return lerp(d, Math.round(d), settle);
-}
-
-export function heightAt(size: CardSize, detail: number): number {
-  return detail <= 1 ? lerp(size.h[0], size.h[1], detail) : lerp(size.h[1], size.h[2], detail - 1);
 }
 
 /**
@@ -205,18 +192,15 @@ export function computeLayout(input: LayoutInput): Layout {
 
   // --- 各ノードの大きさ
   const presence = new Map<number, number>();
-  const detail = new Map<number, number>();
   const card = new Map<number, { w: number; h: number }>();
   let tallestHead = 0;
   for (const [id, tier] of s.tier) {
     const off = offsets.get(id) ?? 0;
     const p = presenceAt(tier, zoom, off, settle);
-    const d = detailAt(tier === 0, zoom, off, settle);
     const size = sizes.cards.get(id)!;
     presence.set(id, p);
-    detail.set(id, d);
-    card.set(id, { w: size.w, h: heightAt(size, d) });
-    if (tier === 0) tallestHead = Math.max(tallestHead, size.h[1]);
+    card.set(id, { w: size.w, h: size.h });
+    if (tier === 0) tallestHead = Math.max(tallestHead, size.h);
   }
   // 遠景では章カードの高さをそろえ、間隔を完全に等しくする
   const even = 1 - smooth(0, 0.3, zoom);
@@ -349,7 +333,7 @@ export function computeLayout(input: LayoutInput): Layout {
     const h = c.h * p;
     const q = pt(at.main, at.cross);
     nodes.set(id, {
-      id, x: q.x - w / 2, y: q.y - h / 2, w, h, presence: p, detail: detail.get(id)!,
+      id, x: q.x - w / 2, y: q.y - h / 2, w, h, presence: p,
       folded: s.tier.get(id) === 0 && s.groups.get(id)!.members.length > 1 ? 1 - open : 0,
     });
   }

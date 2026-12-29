@@ -61,14 +61,13 @@ marker path { fill: none; stroke: var(--edge); stroke-width: 2; }
 /* 補完の候補。まだ地図の一部ではないので薄く見せる */
 .node.ghost .card { background: color-mix(in srgb, var(--card) 45%, transparent); border-style: dashed; }
 .node.ghost .inner { background: none; }
-.node.ghost :is(h2, p) { color: var(--soft); }
+.node.ghost h2 { color: var(--soft); }
 .sheet { position: absolute; inset: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .inner { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--inner); border-radius: 6px; }
 .node .text { position: absolute; left: 0; top: 0; }
 .text { padding: 8px 10px; line-break: strict; overflow-wrap: anywhere; text-wrap: pretty; }
 .text h2 { font-size: 18px; line-height: 1.4; font-weight: 600; word-break: auto-phrase; }
-.text p { font-size: 15px; line-height: 1.6; margin-top: 4px; }
-.gist { color: var(--soft); }
+.gist { font-size: 15px; line-height: 1.7; color: var(--soft); padding-left: 10px; border-left: 3px solid var(--line); }
 .tags { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .tag { font-size: 12px; line-height: 18px; padding: 0 7px; border-radius: 9px; color: var(--soft); border: 1px solid var(--line); white-space: nowrap; }
 .tag.question { color: var(--question); }

@@ -9,8 +9,7 @@ import { KindSelect, nameOf, Panel, type Ask, type Tab } from "./Panel.tsx";
 
 const STAGES = [
   { zoom: 0, name: "遠景", note: "大まかな流れ" },
-  { zoom: 1, name: "中景", note: "分岐が見える" },
-  { zoom: 2, name: "近景", note: "詳細が見える" },
+  { zoom: 1, name: "近景", note: "すべてのノード" },
 ];
 const hashMap = () => Number(new URLSearchParams(location.hash.slice(1)).get("map")) || null;
 
@@ -229,7 +228,7 @@ export function App() {
         </div>
         <div className="seg" role="group" aria-label="表示の粒度">
           {STAGES.map((s, i) => (
-            <button key={s.name} aria-pressed={status.stage === i} onClick={() => map.current?.zoomTo(s.zoom)}>{s.name}</button>
+            <button key={s.name} title={s.note} aria-pressed={status.stage === i} onClick={() => map.current?.zoomTo(s.zoom)}>{s.name}</button>
           ))}
           <button onClick={() => map.current?.fit()}>全体</button>
         </div>

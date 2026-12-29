@@ -2,11 +2,11 @@ import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, u
 import { computeLayout, offsetForHops, smooth, ZOOM_MAX, type Layout, type Point } from "../layout/layout.ts";
 import { buildStructure, hopsFrom } from "../layout/structure.ts";
 import type { Direction, Graph } from "../types.ts";
-import { Brief, Full, Tags } from "./Card.tsx";
+import { Heading, Tags } from "./Card.tsx";
 import { FrameLabel, useSizes } from "./useSizes.tsx";
 
 export interface MapHandle { zoomTo(zoom: number): void; fit(): void; show(id: number): void }
-export interface MapStatus { stage: 0 | 1 | 2; visible: number }
+export interface MapStatus { stage: 0 | 1; visible: number }
 
 const EDGE_MARGIN = 32;
 const CIRCLED = /^[①-⑳]$/;
@@ -296,7 +296,7 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
   // ヘッダーの表示
   const shown = layout ? [...layout.nodes.values()].filter((n) => n.id > 0 && n.presence > 0.5).length : 0;
   const z = s?.zoom ?? 0;
-  const stage = z < 0.5 ? 0 : z < 1.5 ? 1 : 2;
+  const stage = z < 0.5 ? 0 : 1;
   useEffect(() => onStatus({ stage, visible: shown }), [stage, shown, onStatus]);
 
   return (
@@ -333,7 +333,6 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
             const node = structure.nodes.get(b.id)!;
             const group = structure.groups.get(b.id);
             const width = sizes!.cards.get(b.id)!.w;
-            const full = smooth(1, 2, b.detail);
             return (
               <div key={b.id} className={`node ${node.kind} ${node.origin} ${b.id < 0 ? "ghost" : ""}`} data-node={b.id}
                 style={{ left: b.x, top: b.y, width: b.w, height: b.h, opacity: b.presence }}>
@@ -341,11 +340,10 @@ export function MapView({ graph, direction, selected, onStatus, onSelect, ref }:
                   <div key={i} className="sheet" style={{ transform: `translate(${i * 5 * b.folded}px, ${i * 5 * b.folded}px)`, opacity: b.folded }} />
                 ))}
                 <div className={`card ${b.id === selected ? "focused" : ""}`} role="button" tabIndex={0} aria-label={node.label || node.title}
-                  onClick={() => pick(b.id)} onDoubleClick={() => zoomTo(Math.floor(s.zoomTarget + 0.01) + 1)}
+                  onClick={() => pick(b.id)} onDoubleClick={() => zoomTo(ZOOM_MAX)}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dragged.current = false; pick(b.id); } }}>
                   <div className="inner">
-                    {full < 0.99 && <div className="text" style={{ width: width - 22, opacity: 1 - full }}><Brief node={node} gist={b.detail > 0.01} /></div>}
-                    {full > 0.01 && <div className="text" style={{ width: width - 22, opacity: full }}><Full node={node} /></div>}
+                    <div className="text" style={{ width: width - 22 }}><Heading node={node} /></div>
                   </div>
                   <Tags node={node} group={group} />
                 </div>

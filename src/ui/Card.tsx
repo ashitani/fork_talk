@@ -18,21 +18,7 @@ export const Tags = memo(function Tags({ node, group }: { node: GraphNode; group
   );
 });
 
-/** 見出し+要旨。要旨は高さの伸びに合わせて下から現れる */
-export const Brief = memo(function Brief({ node, gist }: { node: GraphNode; gist: boolean }) {
-  return (
-    <>
-      <h2>{node.label || node.title}</h2>
-      {gist && node.gist && <p className="gist">{node.gist}</p>}
-    </>
-  );
-});
-
-export const Full = memo(function Full({ node }: { node: GraphNode }) {
-  return (
-    <>
-      <h2>{node.title}</h2>
-      {node.body && <p className="body">{node.body}</p>}
-    </>
-  );
+/** 地図では見出しだけを見せる。要旨と本文は、押したときにパネルで読む */
+export const Heading = memo(function Heading({ node }: { node: GraphNode }) {
+  return <h2>{node.label || node.title}</h2>;
 });

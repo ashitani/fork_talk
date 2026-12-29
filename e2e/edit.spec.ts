@@ -15,7 +15,7 @@ const undo = async (page: Page) => { await page.getByRole("button", { name: "元
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
   await expect(count(page)).toHaveText("ノード 4/17");
-  await press(page, "中景");
+  await press(page, "近景");
 });
 // 各テストは最後に「元に戻す」で初期状態へ返す
 
@@ -34,7 +34,9 @@ test("分岐を足し、編集し、再読み込みしても残り、全部戻�
   await page.getByRole("button", { name: "内容を編集" }).click();
   await page.getByLabel("要旨").fill("葉物なら半日の光で足りる。");
   await page.getByRole("button", { name: "保存" }).click();
-  await expect(card(page, "葉物なら半日の光で足りる。")).toBeVisible();
+  // 要旨は地図には出さず、選んだときにパネルで見せる
+  await expect(page.locator(".panel").getByText("葉物なら半日の光で足りる。")).toBeVisible();
+  await expect(card(page, "葉物なら半日の光で足りる。")).toHaveCount(0);
   // 空のままの短い見出しは、AI が後から埋める
   await expect(card(page, "見出し18")).toBeVisible();
 

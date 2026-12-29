@@ -3,7 +3,7 @@ import { idle, press, problems } from "./helpers.ts";
 
 test("下部シートを開いても、選んだノードが見えている", async ({ page }) => {
   await page.goto("/");
-  await press(page, "中景");
+  await press(page, "近景");
   await page.screenshot({ path: "test-results/shots/iphone-閉.png" });
   const card = page.locator('[data-node="2"] .card');
   await card.tap();

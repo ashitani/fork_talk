@@ -80,6 +80,7 @@ function GapPane({ graph, gap, run, approveGap, busy }: Props & { gap: Gap }) {
     <div className="scroll">
       <p className="hint">「{byId(gap.fromId)}」と「{byId(gap.toId)}」の間を埋める候補です。</p>
       <h2>{gap.title}</h2>
+      {gap.gist && <p className="gist">{gap.gist}</p>}
       <p className="body">{gap.body}</p>
       <h3>飛んでいるところ</h3>
       <p className="body">{gap.reason}</p>
@@ -113,8 +114,8 @@ function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, o
         <label>見出し<textarea name="title" rows={2} required maxLength={200} defaultValue={node.title} autoFocus /></label>
         <label>本文<textarea name="body" rows={8} defaultValue={node.body} /></label>
         <KindSelect value={node.kind} />
-        <label>短い見出し <small>遠景・中景で使います。空ならAIが付けます</small><input name="label" maxLength={100} defaultValue={node.label} /></label>
-        <label>要旨 <small>遠景・中景で使います。空ならAIが付けます</small><textarea name="gist" rows={3} maxLength={500} defaultValue={node.gist} /></label>
+        <label>短い見出し <small>地図に出ます。空ならAIが付けます</small><input name="label" maxLength={100} defaultValue={node.label} /></label>
+        <label>要旨 <small>ノードを押すと見えます。空ならAIが付けます</small><textarea name="gist" rows={3} maxLength={500} defaultValue={node.gist} /></label>
         <div className="actions">
           <button type="button" onClick={() => setEditing(false)}>やめる</button>
           <button className="primary">保存</button>
@@ -128,6 +129,7 @@ function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, o
       onProposal={(p, accept) => run({ type: accept ? "approveSplit" : "dismissSplit", id: p.id })}>
       <h2>{node.title}</h2>
       <Tags node={node} group={undefined} />
+      {node.gist && <p className="gist">{node.gist}</p>}
       {node.body && <p className="body">{node.body}</p>}
       <div className="row">
         <button onClick={() => setEditing(true)}>内容を編集</button>
