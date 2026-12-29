@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
 import type { ChatState, SplitProposal } from "../types.ts";
 import { api, type Target } from "./api.ts";
 import { keepDraft, readDraft } from "./drafts.ts";
+import { useComposerHeight } from "./useComposerHeight.ts";
 import { useDictation } from "./useDictation.ts";
 
 /** target ごとに key を変えて使う */
@@ -19,6 +20,8 @@ export function Chat({ target, empty, placeholder, chips = [], children, onDone,
   const voice = useDictation(draft, setDraft, setError);
   const alive = useRef(true);
   const scroll = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const { handle, height } = useComposerHeight(box, scroll, draft);
   const done = useRef(onDone);
   done.current = onDone;
 
@@ -99,16 +102,26 @@ export function Chat({ target, empty, placeholder, chips = [], children, onDone,
         </div>
       </div>
       <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+        <div className="grip" role="separator" aria-orientation="horizontal" aria-label="入力欄の高さ" aria-valuenow={height ?? undefined} tabIndex={0}
+          title="上下に動かすと高さが変わります。ダブルクリックで自動に戻ります" {...handle} />
         {chips.length > 0 && <div className="row">{chips.map((c) => <button key={c} type="button" disabled={waiting} onClick={() => void say(c)}>{c}</button>)}</div>}
+        <textarea ref={box} aria-label="メッセージ" placeholder={voice.ready ? "話してください…" : voice.listening ? "マイクを準備しています…" : placeholder} value={draft} onChange={(e) => { voice.pause(1000); setDraft(e.target.value); }}
+          onCompositionStart={() => { voice.composing.current = true; }} onCompositionEnd={() => { voice.composing.current = false; }}
+          onKeyDown={(e) => {
+            // 日本語の変換を確定する Enter では送らない（Safari は keyCode 229 で届く）
+            if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
+            e.preventDefault();
+            submit();
+          }} />
         <div className="line">
-          <textarea aria-label="メッセージ" rows={2} placeholder={voice.ready ? "話してください…" : voice.listening ? "マイクを準備しています…" : placeholder} value={draft} onChange={(e) => { voice.pause(1000); setDraft(e.target.value); }}
-            onCompositionStart={() => { voice.composing.current = true; }} onCompositionEnd={() => { voice.composing.current = false; }}
-            onKeyDown={(e) => {
-              // 日本語の変換を確定する Enter では送らない（Safari は keyCode 229 で届く）
-              if (e.key !== "Enter" || e.shiftKey || e.nativeEvent.isComposing || e.keyCode === 229) return;
-              e.preventDefault();
-              submit();
-            }} />
+          {voice.devices.length > 0 && (
+            <label className="mics">マイク
+              <select aria-label="マイク" value={voice.devices.some((d) => d.id === voice.chosen) ? voice.chosen : ""} onChange={(e) => voice.choose(e.target.value)}>
+                <option value="">自動{voice.chosen === "" && voice.using ? `（${voice.using}）` : "（macOSの設定）"}</option>
+                {voice.devices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
+              </select>
+            </label>
+          )}
           {voice.supported && (
             <button type="button" className={`mic ${voice.listening ? "on" : ""}`} aria-label="音声入力" aria-pressed={voice.listening}
               title={voice.listening ? "音声入力を終える" : "音声で入力する"} onClick={() => { setError(null); voice.toggle(); }}
@@ -122,14 +135,6 @@ export function Chat({ target, empty, placeholder, chips = [], children, onDone,
             ? <button type="button" onClick={() => void api.stop(target).catch(() => {})}>停止</button>
             : <button className="primary" disabled={!draft.trim()}>送信</button>}
         </div>
-        {voice.devices.length > 0 && (
-          <label className="mics">マイク
-            <select aria-label="マイク" value={voice.devices.some((d) => d.id === voice.chosen) ? voice.chosen : ""} onChange={(e) => voice.choose(e.target.value)}>
-              <option value="">自動{voice.chosen === "" && voice.using ? `（${voice.using}）` : "（macOSの設定）"}</option>
-              {voice.devices.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-            </select>
-          </label>
-        )}
       </form>
     </>
   );

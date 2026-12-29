@@ -108,10 +108,13 @@ button.danger { background: var(--danger) !important; border-color: var(--danger
 @media (prefers-reduced-motion: reduce) { .dots { animation: none; } }
 .proposal { width: 100%; display: flex; flex-direction: column; gap: 6px; padding: 12px; border: 1.5px dashed var(--main); border-radius: 10px; font-size: 15px; line-height: 1.6; }
 .proposal small, .proposal p { color: var(--soft); font-size: 14px; }
-.composer { padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
-.composer .line { display: flex; gap: 8px; align-items: flex-end; }
-.composer textarea { flex: 1; min-width: 0; font-size: 16px; line-height: 1.5; background: var(--inner); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; resize: none; }
-.mics { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.composer { position: relative; padding: 14px 12px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; }
+.grip { position: absolute; top: -5px; left: 0; right: 0; height: 17px; display: grid; place-items: center; cursor: ns-resize; touch-action: none; }
+.grip::after { content: ""; width: 40px; height: 4px; border-radius: 2px; background: var(--line); }
+.grip:is(:hover, :active, :focus-visible)::after { background: var(--main); }
+.composer .line { display: flex; gap: 8px; align-items: center; justify-content: flex-end; }
+.composer textarea { width: 100%; flex: none; min-height: 114px; max-height: 55vh; font-size: 16px; line-height: 1.5; background: var(--inner); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; resize: none; }
+.mics { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; white-space: nowrap; font-size: 13px; }
 .mics select { flex: 1; min-width: 0; }
 .mic { padding: 6px !important; line-height: 0; }
 .mic svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
@@ -146,7 +149,6 @@ dialog::backdrop { background: rgb(0 0 0 / .4); }
 dialog h2 { font-size: 18px; line-height: 1.5; }
 dialog p { font-size: 14px; line-height: 1.7; color: var(--soft); }
 
-/* 出入りしても上の帯の高さが変わらないよう、地図の上に浮かせる */
 @media (max-width: 1600px) {
   header { gap: 8px 10px; }
   header select { flex-basis: 240px; }
@@ -168,6 +170,7 @@ dialog p { font-size: 14px; line-height: 1.7; color: var(--soft); }
   .panel { width: auto; border-left: 0; border-top: 1px solid var(--line); }
   .panel:not(.open) .pane { display: none; }
   .panel.open { height: 56%; }
+  .composer textarea { min-height: 66px; max-height: 20dvh; }
   .panel.open .tabs .close { display: block; }
   .toast { bottom: auto; top: 10px; left: 10px; }
   .edit :is(input, textarea, select), dialog :is(input, textarea, select) { font-size: 16px; }

@@ -119,6 +119,45 @@ test("書きかけはチャットごとに残り、ノードのチャットか�
   await expect(box(page)).toHaveValue("");
 });
 
+test("入力欄は書いた量に合わせて伸び、つまんで決めた高さは残る", async ({ page }, info) => {
+  await card(page, "室内に照明は必要か").click();
+  const height = async () => (await box(page).boundingBox())!.height;
+  const start = await height();
+  expect(start).toBeGreaterThan(110);
+  await box(page).fill("あ\n".repeat(7));
+  const grown = await height();
+  expect(grown).toBeGreaterThan(start + 60);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-入力欄.png` });
+  await box(page).fill("");
+  expect(await height()).toBe(start);
+
+  const grip = page.getByRole("separator", { name: "入力欄の高さ" });
+  const drag = async (dy: number) => {
+    const g = (await grip.boundingBox())!;
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(g.x + g.width / 2, g.y + g.height / 2 + dy, { steps: 5 });
+    await page.mouse.up();
+  };
+  await drag(-150);
+  expect(await height()).toBe(start + 150);
+  await card(page, "日当たりで場所を選ぶ").click();
+  expect(await height()).toBe(start + 150);
+  await page.reload();
+  await press(page, "中景");
+  await card(page, "室内に照明は必要か").click();
+  expect(await height()).toBe(start + 150);
+  // 上限まで引いても、送信ボタンと会話の場所は残る
+  await drag(-700);
+  await expect(page.getByRole("button", { name: "送信" })).toBeInViewport({ ratio: 1 });
+  expect((await page.locator(".scroll").boundingBox())!.height).toBeGreaterThan(100);
+  await drag(-50);
+  await drag(60);
+  expect(await height()).toBeLessThan(900 * 0.55 - 50);
+  await grip.dblclick();
+  expect(await height()).toBe(start);
+});
+
 test("書き出したファイルを読み込むと新しいマップになる", async ({ page }) => {
   await page.getByLabel("マップの操作").click();
   const [file] = await Promise.all([page.waitForEvent("download"), page.getByText("JSONに書き出す").click()]);
