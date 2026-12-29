@@ -4,7 +4,7 @@ import { Hono, type Context } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { Command, type Snapshot } from "../src/commands.ts";
-import { branch, chat, chatState, considerSplit, findGaps, stopChat, summarize, type Target } from "./ai.ts";
+import { branch, chat, chatState, considerSplit, decideRules, findGaps, stopChat, summarize, type Target } from "./ai.ts";
 import { ensureMap, getGraph, listMaps, openDb } from "./db.ts";
 import { announce, guard, LAN } from "./access.ts";
 import { exportMap, importMap } from "./transfer.ts";
@@ -91,6 +91,11 @@ app.get("/api/rules", (c) => c.json({ text: readRules() }));
 app.post("/api/rules", async (c) => {
   writeRules((await body(c, z.object({ text: z.string().max(20000, "ルールが長すぎます") }))).text);
   return c.json({ text: readRules() });
+});
+app.post("/api/rules/decide", async (c) => {
+  const { target, accept } = await body(c, z.object({ target: TargetSchema, accept: z.boolean() }));
+  decideRules(db, target, accept);
+  return c.json(chatState(db, target));
 });
 app.get("/api/export", (c) => {
   const data = exportMap(db, Number(c.req.query("map")));

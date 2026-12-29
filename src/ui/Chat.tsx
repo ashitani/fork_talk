@@ -52,7 +52,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
   useLayoutEffect(() => {
     const el = scroll.current;
     if (el && (waiting || last)) el.scrollTop = el.scrollHeight;
-  }, [last?.id, state?.partial, waiting, state?.proposal?.id]);
+  }, [last?.id, state?.partial, waiting, state?.proposal?.id, state?.ruleDrafts]);
 
   const say = async (text: string | null) => {
     if (waiting) return;
@@ -78,6 +78,8 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
     }
   };
   const decide = async (p: SplitProposal, accept: boolean) => { if (await onProposal?.(p, accept)) await load(); };
+  const decideRules = (accept: boolean) => api.decideRules(target, accept)
+    .then((next) => { if (alive.current) setState(next); }, (e: Error) => { if (alive.current) setError(e.message); });
   const submit = () => { if (draft.trim()) void say(draft.trim()); };
 
   return (
@@ -96,6 +98,22 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
               <div className="row">
                 <button className="primary" onClick={() => void decide(state.proposal!, true)}>切り分ける</button>
                 <button onClick={() => void decide(state.proposal!, false)}>このまま続ける</button>
+              </div>
+            </section>
+          )}
+          {state && state.ruleDrafts.length > 0 && !waiting && (
+            <section className="proposal" aria-label="ルールの案">
+              <small>マップ作りのルールの案です。入れると、すべてのマップで使われます。</small>
+              {state.ruleDrafts.map((d) => (
+                <div key={d.text} className="rule">
+                  <b>{d.replaces === null ? "追加" : "書き直し"}</b>
+                  {d.replaces !== null && <del>{d.replaces}</del>}
+                  <span>{d.text}</span>
+                </div>
+              ))}
+              <div className="row">
+                <button className="primary" onClick={() => void decideRules(true)}>ルールに入れる</button>
+                <button onClick={() => void decideRules(false)}>見送る</button>
               </div>
             </section>
           )}

@@ -50,7 +50,7 @@ export function Panel(p: Props) {
         {p.tab === "map" ? (
           <Chat key={p.graph.map.id} target={{ mapId: p.graph.map.id }} onDone={p.onChat} placeholder="例：費用の話を1つの章にまとめて"
             empty="地図全体について相談したり、整理を頼んだりできます。実行した変更は「元に戻す」で取り消せます。"
-            chips={["隙間を埋めて", "この地図の要点は？"]} />
+            chips={["隙間を埋めて", "この地図の要点は？", "今の指摘をルールに足して"]} />
         ) : node ? <NodePane key={node.id} {...p} node={node} />
           : gap ? <GapPane {...p} gap={gap} />
             : <EmptyPane {...p} />}

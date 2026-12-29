@@ -181,6 +181,32 @@ it("マップ作りのルールをAIに渡す。書き換えるとすぐ効き�
   expect(await ask()).toBe("守るルール：なし");
 });
 
+it("チャットからルールの案を出し、決めるまで保存しない。似たルールは書き直す", async () => {
+  writeRules("- 元のルール\n- 残るルール");
+  const at = { nodeId: 6 };
+  const state = () => ai.chatState(db, at);
+  await say(6, "今の指摘をルールに足して");
+  expect(state().ruleDrafts).toEqual([{ replaces: "元のルール", text: "書き直したルール" }, { replaces: null, text: "新しい ルール" }]);
+  expect(ai.chatState(db, { mapId: 1 }).ruleDrafts).toEqual([]);
+  expect(readRules()).toBe("- 元のルール\n- 残るルール");
+  await say(6, "ふつうの話"); // 案は、別の話をしても残る
+  ai.decideRules(db, at, true);
+  expect(readRules()).toBe("- 書き直したルール\n- 残るルール\n- 新しい ルール");
+  expect(state().messages.at(-1)!.text).toContain("・書き直したルール");
+  expect(state().ruleDrafts).toEqual([]);
+  expect(() => ai.decideRules(db, at, true)).toThrow("もう処理されています");
+  await say(6, "今の指摘をルールに足して");
+  expect(state().ruleDrafts).toEqual([]); // 既にあるルールと同じ案は出さない
+
+  writeRules("- 元のルール");
+  await say(6, "今の指摘をルールに足して");
+  await say(6, "案を直して");
+  expect(state().ruleDrafts.map((d) => d.text)).toEqual(["直した案（2件から）"]);
+  const before = readRules();
+  ai.decideRules(db, at, false);
+  expect([readRules(), state().ruleDrafts]).toEqual([before, []]);
+});
+
 it("つなぎ替えで循環は作れない", () => {
   expect(() => execute(db, { type: "reparent", id: 2, parentId: 6, relation: "flow" })).toThrow("自分の配下へは移せません");
 });

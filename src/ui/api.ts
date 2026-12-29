@@ -25,6 +25,7 @@ export const api = {
   gaps: (mapId: number) => request("/api/gaps", { mapId }),
   rules: () => request<{ text: string }>("/api/rules"),
   saveRules: (text: string) => request<{ text: string }>("/api/rules", { text }),
+  decideRules: (target: Target, accept: boolean) => request<ChatState>("/api/rules/decide", { target, accept }),
   importMap: (data: unknown) => request("/api/import", data),
   chat: (t: Target) => request<ChatState>("nodeId" in t ? `/api/chat?node=${t.nodeId}` : `/api/chat?map=${t.mapId}`),
   stop: (t: Target) => request<object>("/api/chat/stop", t),

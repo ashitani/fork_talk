@@ -305,3 +305,20 @@ test("マップ作りのルールを画面で直すと、AIに渡る", async ({ 
   await send(page, "ルールは？");
   await expect(page.getByText("守るルール：- 見出しは問いにする")).toBeVisible();
 });
+
+test("チャットの指摘をルールの案にし、確かめてから入れる", async ({ page }, info) => {
+  await page.getByRole("tab", { name: "全体チャット" }).click();
+  await send(page, "今の指摘をルールに足して");
+  const proposal = page.getByLabel("ルールの案");
+  await expect(proposal).toContainText("書き直したルール");
+  await expect(proposal.getByRole("button", { name: "ルールに入れる" })).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-ルールの案.png` });
+  await page.reload();
+  await page.getByRole("tab", { name: "全体チャット" }).click();
+  await page.getByRole("button", { name: "ルールに入れる" }).click();
+  await expect(proposal).toHaveCount(0);
+  await expect(page.locator(".msg.assistant").last()).toContainText("マップ作りのルールに入れました");
+  await page.getByLabel("マップの操作").click();
+  await page.getByRole("button", { name: "マップ作りのルール" }).click();
+  await expect(page.getByLabel("ルール", { exact: true })).toHaveValue("- 書き直したルール\n- 新しい ルール");
+});

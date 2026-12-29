@@ -33,9 +33,13 @@ export interface Graph { map: MapInfo; nodes: GraphNode[]; edges: GraphEdge[]; c
 
 export interface Message { id: number; role: "user" | "assistant"; text: string }
 export interface SplitProposal { id: number; title: string; gist: string }
+/** マップ作りのルールの案。replaces は書き直す元のルールで、null なら新しく足す */
+export interface RuleDraft { replaces: string | null; text: string }
 export interface ChatState {
   messages: Message[];
   /** 返答を作っている途中なら、そこまでの文章 */
   partial: string | null;
   proposal: SplitProposal | null;
+  /** 確認を待っているルールの案。なければ空 */
+  ruleDrafts: RuleDraft[];
 }

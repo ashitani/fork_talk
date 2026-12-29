@@ -1,5 +1,5 @@
 import { buildStructure, type Structure } from "../src/layout/structure.ts";
-import type { Graph, GraphNode, Message } from "../src/types.ts";
+import type { Graph, GraphNode, Message, RuleDraft } from "../src/types.ts";
 
 const KIND = { topic: "話題", claim: "主張", question: "問い", decision: "結論" };
 const ORIGIN = { original: "", bridge: "・AIの補完", ai: "・AIの分岐", manual: "" };
@@ -24,6 +24,7 @@ export const NODE_CHAT = `${COMMON}
 - 同意するだけで終わらず、新しい観点や具体例、必要なら反論を1つ出します。
 - 地図にない事実を、本人が言ったことのように書かないでください。
 - 地図の変更（ノードの追加・書き換え・削除・つなぎ替え、線を引く・消す、章、マップの切り分け、隙間埋めなど）もできます。最後の発言で本人がはっきり変更を頼んだときは、返事を書かずに ${EDIT} とだけ出力してください。会話を引き継いだ係が実行し、結果を伝えます。以前の返事に「変更できない」とあっても、今はできます。
+- 「今の指摘をルールに足して」のように、マップ作りのルールに入れるよう頼まれたときと、<rule_drafts> の案を直すよう頼まれたときも、同じく ${EDIT} とだけ出力してください。
 - 変更の相談や感想、できるかどうかの質問なら、${EDIT} は出さず普通に会話します。`;
 
 /** 会話と枝の内容から要旨を書き直す。title が true なら見出しも */
@@ -86,7 +87,17 @@ export const GLOBAL = `${COMMON}
 - findGaps: 論理の飛びを探して橋渡しの候補を出す（「隙間を埋めて」と頼まれたとき）
 relation は、同じ論の続きなら flow、枝分かれなら branch です。
 - ${TITLE}
-- ${GIST}`;
+- ${GIST}
+
+ルールの案（rules）：
+マップ作りのルールは、すべての地図に共通で使われ、本人が例を積んで育てています。いまのルールは <map_rules> にあります（なければ空）。
+- 本人が「今の指摘をルールに足して」のように頼んだときだけ、rules に案を入れます。頼まれていなければ空の配列にし、地図への指摘を勝手にルールにしない。
+- 会話で本人が地図のどこを、なぜ直させたかを読み取り、別の話題の地図でも使える形に一般化します。その地図だけの事情は入れない。
+- text は1〜2文、100字以内。何をするかを先に書き、うまくいかなかった例か直した例を「」で1つ添える。
+- 同じ趣旨のルールがすでにあれば、行を増やさず書き直します。replaces に元のルールを一字一句そのまま写し、text に書き直した全文を入れる。元の大事な点は落とさない。新しいルールなら replaces は null。
+- 多くても3件。すでに十分書かれているなら rules は空にして、reply でそう伝えます。
+- <rule_drafts> は確認待ちの案です。直すよう頼まれたら、残す案も含めて全部を rules に出し直します。
+- rules はまだ保存されません。本人が画面のボタンで決めます。reply では案を出したことだけを短く伝え、案の文面は繰り返さず、保存したとは言わない。`;
 
 export const NODE_EDIT = `${GLOBAL}
 
@@ -140,6 +151,9 @@ export function nodeContext(g: Graph, nodeId: number): string {
     `<selected_node>\n#${node.id} ${node.title}［${KIND[node.kind]}${ORIGIN[node.origin]}］\n${node.gist}\n</selected_node>`,
   ].filter(Boolean).join("\n\n");
 }
+
+export const ruleDrafts = (drafts: RuleDraft[]) => drafts.length
+  ? `<rule_drafts>\n${drafts.map((d) => `- ${d.text}${d.replaces === null ? "" : `（書き直す元：${d.replaces}）`}`).join("\n")}\n</rule_drafts>\n\n` : "";
 
 export const transcript = (messages: Message[]) =>
   messages.map((m) => `<${m.role === "user" ? "person" : "you"}>\n${m.text}\n</${m.role === "user" ? "person" : "you"}>`).join("\n");

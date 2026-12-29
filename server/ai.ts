@@ -1,13 +1,13 @@
 import { chapterMembers } from "../src/layout/structure.ts";
 import { z } from "zod";
 import { Command } from "../src/commands.ts";
-import type { ChatState, Graph, Message, SplitProposal } from "../src/types.ts";
+import type { ChatState, Graph, Message, RuleDraft, SplitProposal } from "../src/types.ts";
 import { askJson, askText } from "./claude.ts";
 import { getGraph, type Db } from "./db.ts";
 import { insertDraft, locate, quote, run, subtree, UserError, type Result } from "./execute.ts";
 import { record } from "./history.ts";
 import * as P from "./prompts.ts";
-import { readRules } from "./rules.ts";
+import { applyDrafts, readRules, tidyDrafts } from "./rules.ts";
 
 const Kind = z.enum(["topic", "claim", "question", "decision"]);
 const Relation = z.enum(["flow", "branch"]);
@@ -16,6 +16,8 @@ const SPLIT_EVERY = 3;
 
 export type Target = { nodeId: number } | { mapId: number };
 const keyOf = (t: Target) => ("nodeId" in t ? `node${t.nodeId}` : `map${t.mapId}`);
+/** 確認を待っているルールの案。チャットごとに最新の1回分だけを持ち、サーバーを止めると消える */
+const drafts = new Map<string, RuleDraft[]>();
 const active = new Map<string, { partial: string; stop: AbortController }>();
 
 const graphOf = (db: Db, mapId: number): Graph => {
@@ -39,7 +41,18 @@ export function chatState(db: Db, t: Target): ChatState {
   const proposal = "nodeId" in t
     ? db.prepare("SELECT id, title, gist FROM splits WHERE node_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").get(t.nodeId) as SplitProposal | undefined
     : undefined;
-  return { messages: messagesOf(db, t), partial: active.get(keyOf(t))?.partial ?? null, proposal: proposal ?? null };
+  return { messages: messagesOf(db, t), partial: active.get(keyOf(t))?.partial ?? null, proposal: proposal ?? null, ruleDrafts: drafts.get(keyOf(t)) ?? [] };
+}
+
+/** ルールの案を採用するか見送る。採用したら会話にも残し、AIにも決まったことが伝わるようにする */
+export function decideRules(db: Db, t: Target, accept: boolean) {
+  const list = drafts.get(keyOf(t));
+  if (!list) throw new UserError("この案はもう処理されています");
+  if (accept) {
+    applyDrafts(list);
+    say(db, t, "assistant", `マップ作りのルールに入れました。\n${list.map((d) => `・${d.text}`).join("\n")}`);
+  }
+  drafts.delete(keyOf(t));
 }
 
 export function stopChat(t: Target) {
@@ -61,7 +74,7 @@ export async function chat(db: Db, t: Target, text: string | null, onText: (delt
   try {
     if ("nodeId" in t) {
       const { graph } = locate(db, t.nodeId);
-      const prompt = `${P.nodeContext(graph, t.nodeId)}\n\n<conversation>\n${P.transcript(messagesOf(db, t))}\n</conversation>\n\n最後の発言に答えてください。`;
+      const prompt = `${P.nodeContext(graph, t.nodeId)}\n\n${P.ruleDrafts(drafts.get(key) ?? [])}<conversation>\n${P.transcript(messagesOf(db, t))}\n</conversation>\n\n最後の発言に答えてください。`;
       const reply = await talkOrEdit(prompt, job.stop.signal, (d) => { job.partial += d; onText(d); })
         ?? await editReply(db, graph.map.id, job.stop.signal, t.nodeId);
       // 頼まれてこのノード自体を消したときは、報告を全体チャットに残す
@@ -203,11 +216,12 @@ const Operation = z.object({
 
 /** 地図の変更の依頼に応える。AI が並べた操作を検証し、まとめて 1 回分として実行する。nodeId はノードのチャットで頼まれたとき */
 async function editReply(db: Db, mapId: number, signal: AbortSignal, nodeId?: number): Promise<string> {
+  const key = keyOf(nodeId ? { nodeId } : { mapId });
   const graph = graphOf(db, mapId);
   const r = await askJson({
     system: P.withRules(nodeId ? P.NODE_EDIT : P.GLOBAL, readRules()), effort: "medium", signal,
-    prompt: `${nodeId ? P.nodeContext(graph, nodeId) : P.outline(graph)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>\n\n<conversation>\n${P.transcript(messagesOf(db, nodeId ? { nodeId } : { mapId }))}\n</conversation>\n\n最後の依頼に応えてください。`,
-  }, z.object({ reply: z.string(), operations: z.array(Operation) }));
+    prompt: `${nodeId ? P.nodeContext(graph, nodeId) : P.outline(graph)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>\n\n${P.ruleDrafts(drafts.get(key) ?? [])}<conversation>\n${P.transcript(messagesOf(db, nodeId ? { nodeId } : { mapId }))}\n</conversation>\n\n最後の依頼に応えてください。`,
+  }, z.object({ reply: z.string(), operations: z.array(Operation), rules: z.array(z.object({ replaces: z.string().nullable(), text: z.string() })) }));
 
   const edits = r.operations.filter((o) => o.op !== "findGaps");
   let reply = r.reply.trim();
@@ -223,6 +237,8 @@ async function editReply(db: Db, mapId: number, signal: AbortSignal, nodeId?: nu
       return `整理の途中で問題が起きたため、何も変えていません。\n理由：${e.message}`;
     }
   }
+  const rules = tidyDrafts(r.rules);
+  if (rules.length) drafts.set(key, rules);
   if (r.operations.some((o) => o.op === "findGaps")) {
     const n = await findGaps(db, mapId, signal);
     reply += `\n\n${n ? `橋渡しの候補を${n}件、地図に出しました。` : "埋めるべき隙間は見つかりませんでした。"}`;

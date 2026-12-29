@@ -17,12 +17,12 @@ if (last.includes("失敗して")) {
   process.exit(1);
 }
 if (arg("--output-format") === "stream-json") {
-  const reply = /まとめて|壊れた|消して/.test(last) ? "<edit-map/>" : `「${last}」への返事です。`;
+  const reply = /まとめて|壊れた|消して|ルールに足して|案を直して/.test(last) ? "<edit-map/>" : `「${last}」への返事です。`;
   if (last.includes("ゆっくり")) for (let i = 0; i < 100; i++) { delta("あ"); await wait(100); }
   for (const c of reply.match(/.{1,4}/gsu)) { delta(c); await wait(10); }
   out({ type: "result", is_error: false, result: reply });
 } else {
-  out({ type: "result", is_error: false, structured_output: json() });
+  out({ type: "result", is_error: false, structured_output: { rules: [], ...json() } });
 }
 function delta(t) { out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } }); }
 function json() {
@@ -37,6 +37,11 @@ function json() {
   if (system.includes("橋渡しのノードを提案")) {
     const gap = { ...words, reason: "理由が抜けている。" };
     return { gaps: [{ from: 10, to: 11, ...gap, title: "橋渡し甲" }, { from: 6, to: 7, ...gap, title: "橋渡し乙" }, { from: 1, to: 11, ...gap, title: "存在しない線" }] };
+  }
+  if (last.includes("ルールに足して") || last.includes("案を直して")) {
+    const first = system.split("<map_rules>\n")[1]?.split("\n")[0] ?? null;
+    if (last.includes("案を直して")) return { reply: "直しました。", operations: [], rules: [{ replaces: null, text: `直した案（${(prompt.split("<rule_drafts>")[1] ?? "").match(/^- /gm)?.length ?? 0}件から）` }] };
+    return { reply: "案を出しました。", operations: [], rules: [{ replaces: first, text: "書き直したルール" }, { replaces: "存在しないルール", text: "- 新しい\nルール" }] };
   }
   if (last.includes("ルールは？")) return { reply: `守るルール：${system.split("<map_rules>\n")[1]?.split("\n</map_rules>")[0] ?? "なし"}`, operations: [] };
   if (last.includes("隙間")) return { reply: "探しました。", operations: [op({ op: "findGaps" })] };
