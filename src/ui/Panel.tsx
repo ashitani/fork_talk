@@ -128,7 +128,7 @@ function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, o
       empty="このノードの話題について、AIと会話できます。「今の話を2つの枝にして」のように、地図の変更も頼めます。"
       onProposal={(p, accept) => run({ type: accept ? "approveSplit" : "dismissSplit", id: p.id })}>
       <h2>{node.title}</h2>
-      <Tags node={node} group={undefined} />
+      <Tags node={node} />
       {node.gist && <p className="gist">{node.gist}</p>}
       {node.body && <p className="body">{node.body}</p>}
       <div className="row">

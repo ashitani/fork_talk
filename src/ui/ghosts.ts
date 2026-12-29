@@ -14,7 +14,7 @@ export function withGhosts(graph: Graph): Graph {
     const e = edges[i];
     nodes.push({
       id: -g.id, mapId: graph.map.id, title: g.title, role: null, label: g.label, gist: g.gist, body: g.body,
-      kind: "claim", level: 1, origin: "bridge",
+      kind: "claim", level: 1, origin: "bridge", talks: 0,
     });
     edges[i] = { ...e, toId: -g.id, label: "" };
     edges.push({ id: -g.id, fromId: -g.id, toId: g.toId, kind: "flow", label: e.label });

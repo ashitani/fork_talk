@@ -3,7 +3,7 @@ import { idle, press, problems } from "./helpers.ts";
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("count")).toHaveText("ノード 4/17");
+  await expect(page.getByTestId("count")).toHaveText("ノード 2/17");
 });
 
 for (const dir of ["樹形", "一覧", "横"]) {
@@ -14,10 +14,10 @@ for (const dir of ["樹形", "一覧", "横"]) {
       await expect(page.getByTestId("count")).toHaveText(`ノード ${count}/17`);
       expect(await problems(page), name).toEqual([]);
       if (dir !== "横" && !info.project.name.includes("iphone")) {
-        // 拡大しても、章の枠が地図の左右からはみ出さない
+        // 拡大しても、カードが地図の左右からはみ出さない
         const over = await page.evaluate(() => {
           const map = document.querySelector(".map")!.getBoundingClientRect();
-          return [...document.querySelectorAll(".world .frame, .world .card")].map((el) => el.getBoundingClientRect()).filter((r) => r.left < map.left || r.right > map.right).length;
+          return [...document.querySelectorAll(".world .card")].map((el) => el.getBoundingClientRect()).filter((r) => r.left < map.left || r.right > map.right).length;
         });
         expect(over, name).toBe(0);
       }
@@ -152,7 +152,7 @@ test("パネルの幅を変えられ、地図は収まり直し、幅は残る",
   expect(await problems(page)).toEqual([]);
   const over = await page.evaluate(() => {
     const r = document.querySelector(".map")!.getBoundingClientRect();
-    return [...document.querySelectorAll(".world .frame, .world .card")].map((e) => e.getBoundingClientRect()).filter((b) => b.left < r.left || b.right > r.right).length;
+    return [...document.querySelectorAll(".world .card")].map((e) => e.getBoundingClientRect()).filter((b) => b.left < r.left || b.right > r.right).length;
   });
   expect(over).toBe(0);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-パネル幅.png` });
@@ -165,4 +165,73 @@ test("パネルの幅を変えられ、地図は収まり直し、幅は残る",
   expect(await width()).toBe(300);
   await grip.dblclick();
   expect(await width()).toBe(380);
+});
+
+test("子が複数あるノードは束ねて見せ、押すと1段だけ開く。閉じて、読み込み直しても残る", async ({ page }, info) => {
+  const count = page.getByTestId("count");
+  const shot = (name: string) => page.screenshot({ path: `test-results/shots/${info.project.name}-開閉-${name}.png` });
+  const node = (id: number) => page.locator(`[data-node="${id}"]`);
+  await expect(node(2).locator(".sheet")).toHaveCount(2);
+  await expect(node(1).locator(".sheet")).toHaveCount(0);
+  await expect(page.locator(".frame")).toHaveCount(0);
+  await shot("閉");
+  await node(2).locator(".card").click();
+  await idle(page);
+  await expect(count).toHaveText("ノード 11/17");
+  await expect(node(2).locator(".sheet")).toHaveCount(0);
+  await expect(node(8).locator(".sheet")).toHaveCount(2);
+  await expect(node(9)).toHaveCount(0);
+  expect(await problems(page)).toEqual([]);
+  await shot("1段");
+  // 開いているノードは、押しても選ぶだけ
+  await node(2).locator(".card").click();
+  await idle(page);
+  await expect(count).toHaveText("ノード 11/17");
+  await page.reload();
+  await expect(count).toHaveText("ノード 11/17");
+  // 閉じても、押したノードは画面上で動かない
+  const at = async () => { const b = (await node(2).boundingBox())!; return [b.x + b.width / 2, b.y + b.height / 2]; };
+  await idle(page);
+  const before = await at();
+  await node(2).getByRole("button", { name: /を閉じる/ }).click();
+  await idle(page);
+  await expect(count).toHaveText("ノード 2/17");
+  const after = await at();
+  expect(Math.hypot(after[0] - before[0], after[1] - before[1])).toBeLessThan(2);
+  await press(page, "全部開く");
+  await expect(count).toHaveText("ノード 17/17");
+  await expect(page.locator(".sheet")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "すべて", exact: true })).toHaveAttribute("aria-pressed", "true");
+  await press(page, "全部閉じる");
+  await expect(count).toHaveText("ノード 2/17");
+});
+
+test("選んだ子孫がいるまま閉じると、そこまでの道すじだけが残る", async ({ page, isMobile }, info) => {
+  test.skip(isMobile, "シートがボタンに重なる");
+  const count = page.getByTestId("count");
+  const node = (id: number) => page.locator(`[data-node="${id}"]`);
+  for (const dir of ["樹形", "一覧", "横"]) {
+    await press(page, dir);
+    await press(page, "全部開く");
+    await press(page, "全体");
+    await node(10).locator(".card").click();
+    await idle(page);
+    await node(2).getByRole("button", { name: /を閉じる/ }).click();
+    await idle(page);
+    await expect(count).toHaveText("ノード 9/17");
+    await expect(node(10).locator(".card")).toHaveClass(/focused/);
+    await expect(node(2).locator(".sheet")).toHaveCount(1);
+    expect(await problems(page), dir).toEqual([]);
+    await page.screenshot({ path: `test-results/shots/${info.project.name}-開閉-半分-${dir}.png` });
+    // ＋で残りも開き、もう一度半分にしてから、続けて閉じると全部閉じる
+    await node(2).getByRole("button", { name: /を開く/ }).click();
+    await idle(page);
+    await expect(node(12)).toHaveCount(1);
+    await node(2).getByRole("button", { name: /を閉じる/ }).click();
+    await idle(page);
+    await node(2).getByRole("button", { name: /を閉じる/ }).click();
+    await idle(page);
+    await expect(count).toHaveText("ノード 2/17");
+    await expect(node(2).locator(".card")).toHaveClass(/focused/);
+  }
 });

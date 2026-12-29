@@ -1,15 +1,14 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Sizes } from "../layout/layout.ts";
 import type { Structure } from "../layout/structure.ts";
-import { fitWidths, labelLimit, type Widths } from "../layout/fit.ts";
+import { fitWidths, type Widths } from "../layout/fit.ts";
 import type { Direction, GraphEdge } from "../types.ts";
-import { Heading, Tags } from "./Card.tsx";
+import { Face } from "./Card.tsx";
 
 /** 画面外で実際のカードを描き、ブラウザの折り返し結果をそのまま測る */
 export function useSizes(structure: Structure, edges: GraphEdge[], direction: Direction, room: number): { sizes: Sizes | null; probe: ReactNode } {
   const ref = useRef<HTMLDivElement>(null);
   const widths = useMemo(() => fitWidths(structure, direction, room), [structure, direction, room]);
-  const cardWidth = (id: number) => (structure.groups.has(id) ? widths.head : widths.card);
   const [sizes, setSizes] = useState<{ of: Structure; widths: Widths; sizes: Sizes } | null>(null);
 
   useLayoutEffect(() => {
@@ -18,37 +17,22 @@ export function useSizes(structure: Structure, edges: GraphEdge[], direction: Di
       const root = ref.current;
       if (!live || !root) return;
       const px = (sel: string, dim: "width" | "height") => Math.ceil(root.querySelector(sel)!.getBoundingClientRect()[dim]);
-      const next: Sizes = { cards: new Map(), frameLabels: new Map(), edgeLabels: new Map(), gap: widths.gap };
-      for (const id of structure.nodes.keys()) {
-        next.cards.set(id, { w: cardWidth(id), h: px(`[data-m="${id}"]`, "height") });
-      }
-      for (const id of structure.groups.keys()) next.frameLabels.set(id, Math.min(px(`[data-f="${id}"]`, "width"), labelLimit(room)));
+      const next: Sizes = { cards: new Map(), edgeLabels: new Map(), gap: widths.gap };
+      for (const id of structure.nodes.keys()) next.cards.set(id, { w: widths.card, h: px(`[data-m="${id}"]`, "height") });
       for (const e of edges) if (e.label) next.edgeLabels.set(e.id, px(`[data-e="${e.id}"]`, "width"));
       setSizes({ of: structure, widths, sizes: next });
     };
     measure();
     void document.fonts.ready.then(measure);
     return () => { live = false; };
-  }, [structure, edges, widths, room]);
+  }, [structure, edges, widths]);
 
   const probe = (
     <div className="probe" ref={ref} aria-hidden="true">
-      {[...structure.nodes.values()].map((n) => (
-        <div key={n.id} data-m={n.id} className="card" style={{ width: cardWidth(n.id) }}>
-          <div className="inner"><div className="text"><Heading node={n} /></div></div>
-          <Tags node={n} group={structure.groups.get(n.id)} />
-        </div>
-      ))}
-      {[...structure.groups.values()].map((g) => (
-        <span key={g.headId} data-f={g.headId} className="frame-label"><FrameLabel badge={g.badge} text={structure.nodes.get(g.headId)!.label || structure.nodes.get(g.headId)!.title} /></span>
-      ))}
+      {[...structure.nodes.values()].map((n) => <div key={n.id} data-m={n.id} className="card" style={{ width: widths.card }}><Face node={n} /></div>)}
       {edges.filter((e) => e.label).map((e) => <span key={e.id} data-e={e.id} className="edge-label">{e.label}</span>)}
     </div>
   );
-  // グラフが変わった直後の、まだ測っていない寸法は渡さない
+  // 見えるノードが変わった直後の、まだ測っていない寸法は渡さない
   return { sizes: sizes?.of === structure && sizes.widths === widths ? sizes.sizes : null, probe };
-}
-
-export function FrameLabel({ badge, text }: { badge: string | null; text: string }) {
-  return <>{badge && <b>{badge}</b>}<span>{text}</span></>;
 }

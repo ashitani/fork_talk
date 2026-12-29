@@ -13,19 +13,17 @@ test("下部シートを開いても、選んだノードが見えている", as
   const c = (await card.boundingBox())!;
   expect(c.y).toBeGreaterThanOrEqual(map.y - 1);
   expect(c.y + c.height).toBeLessThanOrEqual(map.y + map.height + 1);
-  // 章の名前は画面内に留まる
   await page.screenshot({ path: "test-results/shots/iphone-シート.png" });
   await page.getByRole("button", { name: "パネルを閉じる" }).tap();
   await expect(page.getByLabel("メッセージ")).toBeHidden();
   await idle(page);
-  expect((await page.locator(".frame-label").first().boundingBox())!.x).toBeGreaterThanOrEqual(0);
   expect(await problems(page)).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });
 
 test("2本指のピンチで拡大する", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("count")).toHaveText("ノード 4/17");
+  await expect(page.getByTestId("count")).toHaveText("ノード 2/17");
   await page.locator(".map").evaluate(async (el) => {
     const r = el.getBoundingClientRect();
     const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
@@ -37,5 +35,5 @@ test("2本指のピンチで拡大する", async ({ page }) => {
   });
   await idle(page);
   await expect(page.getByRole("button", { name: "200%" })).toBeVisible();
-  await expect(page.getByTestId("count")).toHaveText("ノード 4/17");
+  await expect(page.getByTestId("count")).toHaveText("ノード 2/17");
 });

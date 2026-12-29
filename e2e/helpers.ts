@@ -12,12 +12,25 @@ export const press = async (page: Page, name: string) => {
 /** 実際に描かれた矩形で、重なりと文字の欠けを調べる */
 export const problems = (page: Page) => page.evaluate(() => {
   const out: string[] = [];
-  const items = [...document.querySelectorAll<HTMLElement>(".world .card, .world .badge, .world .frame-label, .world .edge-label")]
+  const items = [...document.querySelectorAll<HTMLElement>(".world .card, .world .badge, .world .fold button, .world .edge-label")]
     .map((el) => ({ el, r: el.getBoundingClientRect(), name: `${el.className}:${el.textContent!.slice(0, 12)}` }));
   items.forEach((a, i) => items.slice(i + 1).forEach((b) => {
-    if (a.el.parentElement === b.el.parentElement && a.el.closest(".node")) return; // 自分のバッジ
+    if (a.el.closest(".node") && a.el.closest(".node") === b.el.closest(".node")) return; // 自分のバッジとボタン
     if (a.r.right > b.r.left + 0.5 && b.r.right > a.r.left + 0.5 && a.r.bottom > b.r.top + 0.5 && b.r.bottom > a.r.top + 0.5) out.push(`${a.name} × ${b.name}`);
   }));
+  // 開閉のボタンは、下か右の縁の上にある
+  for (const fold of document.querySelectorAll<HTMLElement>(".world .fold")) {
+    const f = fold.getBoundingClientRect();
+    const c = fold.parentElement!.querySelector(".card")!.getBoundingClientRect();
+    const [x, y] = [f.x + f.width / 2, f.y + f.height / 2];
+    if (f.width > c.width / 2 || Math.min(Math.abs(x - c.right), Math.abs(y - c.bottom)) > 1) out.push(`ボタンの位置: ${fold.parentElement!.textContent}`);
+  }
+  // タグと吹き出しは、カードの中で重ならない
+  for (const tags of document.querySelectorAll<HTMLElement>(".world .tags")) {
+    const card = tags.closest(".card")!.getBoundingClientRect();
+    const rs = [...tags.children].map((el) => el.getBoundingClientRect());
+    if (rs.some((r) => r.right > card.right || r.bottom > card.bottom)) out.push(`はみ出し: ${tags.textContent}`);
+  }
   for (const inner of document.querySelectorAll<HTMLElement>(".world .inner")) {
     const box = inner.getBoundingClientRect();
     for (const t of inner.querySelectorAll<HTMLElement>("h2, p")) {

@@ -1,3 +1,4 @@
+import { chapterMembers } from "../src/layout/structure.ts";
 import { z } from "zod";
 import { Command } from "../src/commands.ts";
 import type { ChatState, Graph, Message, SplitProposal } from "../src/types.ts";
@@ -122,7 +123,7 @@ export async function writeLabels(db: Db, mapId: number, ids?: number[]): Promis
   if (!targets.length) return;
   const describe = (id: number) => {
     const n = s.nodes.get(id)!;
-    const under = graph.chapters.some((c) => c.headId === id) ? s.groups.get(id)!.members.filter((m) => m !== id) : [];
+    const under = s.badges.has(id) ? chapterMembers(s, id) : [];
     const inside = under.map((m) => `  - ${s.nodes.get(m)!.title}：${s.nodes.get(m)!.gist || s.nodes.get(m)!.body}`).join("\n");
     return `#${id} ${n.title}\n${n.body}${inside ? `\n配下:\n${inside}` : ""}`;
   };

@@ -19,6 +19,8 @@ export interface GraphNode {
   kind: NodeKind;
   level: number;
   origin: Origin;
+  /** このノードで本人が話した回数 */
+  talks: number;
 }
 
 export interface GraphEdge { id: number; fromId: number; toId: number; kind: EdgeKind; label: string }

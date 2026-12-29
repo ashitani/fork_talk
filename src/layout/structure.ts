@@ -1,8 +1,5 @@
 import type { Chapter, Direction, GraphEdge, GraphNode } from "../types.ts";
 
-/** 章の頭につながる子孫のまとまり。章が1つもないマップでは本流の各ノードが頭になる */
-export interface Group { headId: number; badge: string | null; members: number[] }
-
 /** row は流れの向きの段。side は 0 が本流、-1 / 1 がその左右 */
 export interface Cell { row: number; side: number }
 
@@ -10,20 +7,10 @@ export interface Cell { row: number; side: number }
 export interface Arrange {
   /** 真下へ続く子 */
   main: number | null;
-  /** 真下を、次の章へ向かう本流の線のために空けておく */
-  lane: boolean;
-  /** main か lane があるときは内側から順に左右へ。なければ right だけを使い、親の下に中央ぞろえ */
+  /** main があるときは内側から順に左右へ。なければ right だけを使い、親の下に中央ぞろえ */
   left: number[]; right: number[];
 }
-/** まとまりの中の木 */
-export interface Plan {
-  /** 章の中での位置 */
-  cell: Map<number, Cell>;
-  /** 章の頭 → 章の中の木 */
-  trees: Map<number, Tree>;
-  /** 根ごとの、章どうしの木 */
-  forests: Tree[];
-}
+/** 根ひとつぶんの木 */
 export interface Tree { root: number; cells: Map<number, Cell>; arrange: Map<number, Arrange>; rows: number }
 
 export interface Structure {
@@ -37,12 +24,14 @@ export interface Structure {
   treeEdge: Map<number, GraphEdge>;
   /** 木に入らない辺（合流など）。配置には影響しない */
   extraEdges: GraphEdge[];
-  groupOf: Map<number, number>;
-  groups: Map<number, Group>;
-  groupParent: Map<number, number | null>;
   roots: number[];
-  plans: Record<Direction, Plan>;
-  /** 表示が始まる段階。0 = 章の頭 */
+  /** ノード → 根 */
+  rootOf: Map<number, number>;
+  /** 根の順の木 */
+  trees: Record<Direction, Tree[]>;
+  /** 章の頭 → 番号 */
+  badges: Map<number, string>;
+  /** 抽象度の段階。0 = 章の頭 / 1 = 本流 / 2 = 枝 */
   tier: Map<number, number>;
   neighbors: Map<number, number[]>;
 }
@@ -97,46 +86,12 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters:
   const heads = new Set<number>([...badges.keys(), ...roots]);
   if (badges.size === 0) for (const r of roots) for (let n: number | null = r; n !== null; n = next.get(n)!) heads.add(n);
 
-  const groupOf = new Map<number, number>();
-  const groups = new Map<number, Group>();
-  const groupParent = new Map<number, number | null>();
-  for (const n of order) {
-    const p = parent.get(n)!;
-    if (heads.has(n)) {
-      groups.set(n, { headId: n, badge: badges.get(n) ?? null, members: [] });
-      groupParent.set(n, p === null ? null : groupOf.get(p)!);
-    }
-    groupOf.set(n, heads.has(n) ? n : groupOf.get(p!)!);
-    groups.get(groupOf.get(n)!)!.members.push(n);
-  }
-
-  // 章どうしの配置
-  const groupChildren = new Map<number, number[]>([...groups.keys()].map((g) => [g, []]));
-  for (const [g, p] of groupParent) if (p !== null) groupChildren.get(p)!.push(g);
-  const groupNext = (g: number): number | null => {
-    for (let n: number | null = g; n !== null; n = next.get(n)!) if (groupOf.get(n) !== g) return groupOf.get(n)!;
-    return null;
-  };
-  const plan = (arrangeTree: typeof arrangeList): Plan => {
-    const cell = new Map<number, Cell>();
-    const trees = new Map<number, Tree>();
-    for (const g of groups.values()) {
-      const inside = (n: number | null) => (n !== null && groupOf.get(n) === g.headId ? n : null);
-      const tree = arrangeTree(
-        g.headId,
-        (n) => inside(next.get(n)!),
-        (n) => children.get(n)!.filter((c) => c !== next.get(n) && inside(c) !== null),
-        (n) => next.get(n) !== null && inside(next.get(n)!) === null,
-      );
-      trees.set(g.headId, tree);
-      for (const [id, c] of tree.cells) cell.set(id, c);
-    }
-    const forests = roots.map((root) =>
-      arrangeTree(root, groupNext, (g) => groupChildren.get(g)!.filter((c) => c !== groupNext(g)), () => false));
-    return { cell, trees, forests };
-  };
+  const rootOf = new Map<number, number>();
+  for (const n of order) rootOf.set(n, rootOf.get(parent.get(n) ?? n) ?? n);
+  const plan = (arrange: typeof arrangeList) => roots.map((root) =>
+    arrange(root, (n) => next.get(n)!, (n) => children.get(n)!.filter((c) => c !== next.get(n))));
   const levels = plan(arrangeLevels);
-  const plans = { vertical: levels, list: plan(arrangeList), horizontal: levels };
+  const trees = { vertical: levels, list: plan(arrangeList), horizontal: levels };
 
   // 抽象度。章の頭が 0、本流が 1、そこからの枝が 2。本流のない所では、枝を1段ごとに下げる
   const tier = new Map<number, number>();
@@ -148,7 +103,20 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters:
     tier.set(n, Math.min(2, main === n ? Math.max(1, above) : main === null ? above + 1 : Math.max(1, above) + 1));
   }
 
-  return { nodes: byId, parent, children, next, treeEdge, extraEdges, groupOf, groups, groupParent, roots, plans, tier, neighbors };
+  return { nodes: byId, parent, children, next, treeEdge, extraEdges, roots, rootOf, trees, badges, tier, neighbors };
+}
+
+/** 章の配下。次の章の頭に当たるまでの子孫（頭は含まない） */
+export function chapterMembers(s: Structure, head: number): number[] {
+  const out: number[] = [];
+  const stack = [...s.children.get(head)!];
+  while (stack.length) {
+    const n = stack.shift()!;
+    if (s.badges.has(n)) continue;
+    out.push(n);
+    stack.push(...s.children.get(n)!);
+  }
+  return out;
 }
 
 /**
@@ -159,7 +127,6 @@ function arrangeLevels(
   root: number,
   next: (n: number) => number | null,
   sides: (n: number) => number[],
-  leaves: (n: number) => boolean,
 ): Tree {
   const cells = new Map<number, Cell>([[root, { row: 0, side: 0 }]]);
   const arrange = new Map<number, Arrange>();
@@ -169,12 +136,10 @@ function arrangeLevels(
     const n = queue[i];
     const { row, side } = cells.get(n)!;
     const main = next(n);
-    // 枝の先から別の章へ出る線は章の外側を回るので、真下を空けるのは本流だけでよい
-    const lane = main === null && side === 0 && leaves(n);
     const left: number[] = [];
     const right: number[] = [];
     const kids = sides(n);
-    const centered = main === null && !lane;
+    const centered = main === null;
     kids.forEach((c, k) => {
       const goLeft = centered ? k < kids.length / 2 : k % 2 === 1;
       (goLeft && !centered ? left : right).push(c);
@@ -185,7 +150,7 @@ function arrangeLevels(
       cells.set(main, { row: row + 1, side });
       queue.push(main);
     }
-    arrange.set(n, { main, lane, left, right });
+    arrange.set(n, { main, left, right });
     rows = Math.max(rows, row + 1);
   }
   return { root, cells, arrange, rows };
@@ -199,7 +164,6 @@ function arrangeList(
   root: number,
   next: (n: number) => number | null,
   sides: (n: number) => number[],
-  leaves: (n: number) => boolean,
 ): Tree {
   const cells = new Map<number, Cell>();
   const arrange = new Map<number, Arrange>();
@@ -212,7 +176,7 @@ function arrangeList(
       if (n !== start) row = Math.max(row + 1, kids.length ? busy - 1 : 0);
       cells.set(n, { row, side });
       const main = next(n);
-      arrange.set(n, { main, lane: main === null && side === 0 && leaves(n), left: [], right: kids });
+      arrange.set(n, { main, left: [], right: kids });
       if (kids.length) busy = row + 1;
       for (const c of kids) busy = place(c, busy, 1);
     }

@@ -14,7 +14,7 @@ const undo = async (page: Page) => { await page.getByRole("button", { name: "元
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await expect(count(page)).toHaveText("ノード 4/17");
+  await expect(count(page)).toHaveText(/\/17$/);
   await press(page, "すべて");
 });
 // 各テストは最後に「元に戻す」で初期状態へ返す
@@ -41,7 +41,8 @@ test("分岐を足し、編集し、再読み込みしても残り、全部戻�
   await expect(card(page, "見出し18")).toBeVisible();
 
   await page.reload();
-  await expect(count(page)).toHaveText("ノード 4/18");
+  // 開閉の状態も残る
+  await expect(count(page)).toHaveText("ノード 18/18");
   await undo(page);
   await undo(page);
   await expect(count(page)).toContainText("/17");

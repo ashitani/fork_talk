@@ -11,6 +11,7 @@
   --main: light-dark(#0b6477, #5cc0d4);
   --bridge: light-dark(#9a5200, #f0a95a);
   --danger: light-dark(#b3261e, #f2908a);
+  --talk: light-dark(#2f62b5, #8db4f2);
   --question: light-dark(#7a3b8f, #cf9be0);
   font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
 }
@@ -36,8 +37,9 @@ header select { font: inherit; font-size: 14px; color: inherit; background: var(
 .map { position: relative; flex: 1; min-height: 0; overflow: hidden; touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .map:active { cursor: grabbing; }
 .world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
-.scale { position: absolute; right: 14px; bottom: 14px; z-index: 1; background: var(--bar); cursor: default; }
-.scale button { min-width: 38px; font-variant-numeric: tabular-nums; }
+.tools { position: absolute; right: 14px; bottom: 14px; z-index: 1; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; cursor: default; }
+.tools .seg { background: var(--bar); }
+.tools button { min-width: 38px; font-variant-numeric: tabular-nums; }
 .probe { position: absolute; visibility: hidden; left: 0; top: 0; width: 0; height: 0; overflow: hidden; }
 .probe .card { height: auto; }
 
@@ -47,10 +49,6 @@ header select { font: inherit; font-size: 14px; color: inherit; background: var(
 .edge.merge { stroke-dasharray: 7 4; }
 marker path { fill: none; stroke: var(--edge); stroke-width: 2; }
 
-.frame { position: absolute; border: 1.5px dashed var(--line); border-radius: 14px; background: color-mix(in srgb, var(--card) 35%, transparent); }
-.frame-label { position: absolute; display: flex; width: max-content; align-items: center; overflow: hidden; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--main); padding: 0 6px 0 0; border-radius: 4px; background: color-mix(in srgb, var(--card) 35%, var(--bg)); }
-.frame-label b { flex: none; margin-right: 6px; }
-.frame-label span { overflow: hidden; text-overflow: ellipsis; }
 .edge-label { position: absolute; width: max-content; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 12px; line-height: 20px; white-space: nowrap; color: var(--soft); background: var(--bg); }
 
 .node { position: absolute; }
@@ -63,16 +61,22 @@ marker path { fill: none; stroke: var(--edge); stroke-width: 2; }
 .node.ghost .inner { background: none; }
 .node.ghost h2 { color: var(--soft); }
 .sheet { position: absolute; inset: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-.inner { position: relative; flex: 1; min-height: 0; overflow: hidden; background: var(--inner); border-radius: 6px; }
-.node .text { position: absolute; left: 0; top: 0; }
-.text { padding: 8px 10px; line-break: strict; overflow-wrap: anywhere; text-wrap: pretty; }
-.text h2 { font-size: 18px; line-height: 1.4; font-weight: 600; word-break: auto-phrase; }
+.inner { flex: 1; min-height: 0; overflow: hidden; padding: 8px 10px; line-break: strict; overflow-wrap: anywhere; text-wrap: pretty; background: var(--inner); border-radius: 6px; }
+.inner h2 { font-size: 18px; line-height: 1.4; font-weight: 600; word-break: auto-phrase; }
 .gist { font-size: 15px; line-height: 1.7; color: var(--soft); padding-left: 10px; border-left: 3px solid var(--line); }
 .tags { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .tag { font-size: 12px; line-height: 18px; padding: 0 7px; border-radius: 9px; color: var(--soft); border: 1px solid var(--line); white-space: nowrap; }
 .tag.question { color: var(--question); }
 .tag.decision { color: var(--main); }
 .tag.bridge { color: var(--bridge); border-color: currentColor; }
+/* 会話の量。タグと見分けがつくよう、色を付けた吹き出しにする */
+.talks { position: relative; margin-right: auto; min-width: 24px; height: 18px; padding: 0 7px; border-radius: 6px; font-size: 12px; font-weight: 700; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; color: var(--card); background: var(--talk); }
+.talks::after { content: ""; position: absolute; left: 6px; top: 100%; border: solid transparent; border-width: 0 5px 5px 0; border-top: 5px solid var(--talk); border-bottom: 0; }
+/* 開閉のボタン。子への線が出る所に重ねる */
+.fold { position: absolute; display: flex; gap: 4px; transform: translate(-50%, -50%); }
+.fold.stacked { flex-direction: column; }
+.fold button { width: 22px; height: 22px; padding: 0; border: 1.5px solid var(--edge); border-radius: 50%; font: inherit; font-size: 13px; font-weight: 700; line-height: 1; color: var(--ink); background: var(--card); cursor: pointer; }
+.fold button:hover { color: var(--card); background: var(--main); border-color: var(--main); }
 .badge { position: absolute; left: -11px; top: -11px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; font-weight: 700; color: var(--card); background: var(--main); pointer-events: none; }
 
 main { flex: 1; min-height: 0; display: flex; position: relative; }

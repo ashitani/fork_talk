@@ -8,10 +8,10 @@ import { MapView, type MapHandle, type MapStatus } from "./MapView.tsx";
 import { KindSelect, nameOf, Panel, type Ask, type Tab } from "./Panel.tsx";
 
 const STAGES = [
-  { zoom: 0, name: "大枠", note: "章だけを見せる" },
-  { zoom: 0.5, name: "流れ", note: "主な流れまで見せる" },
-  { zoom: 1, name: "すべて", note: "枝も含めて、すべてのノードを見せる" },
-];
+  { tier: 0, name: "大枠", note: "章だけを見せる" },
+  { tier: 1, name: "流れ", note: "主な流れまで見せる" },
+  { tier: 2, name: "すべて", note: "枝も含めて、すべてのノードを見せる" },
+] as const;
 const hashMap = () => Number(new URLSearchParams(location.hash.slice(1)).get("map")) || null;
 
 const LAYOUTS: [Direction, string, string][] = [
@@ -29,7 +29,7 @@ export function App() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [direction, setDirection] = useState<Direction>(() =>
     LAYOUTS.find(([d]) => d === localStorage.getItem("fork-talk.direction"))?.[0] ?? "vertical");
-  const [status, setStatus] = useState<MapStatus>({ zoom: 0, visible: 0 });
+  const [status, setStatus] = useState<MapStatus>({ tier: null, visible: 0 });
   const map = useRef<MapHandle>(null);
   const file = useRef<HTMLInputElement>(null);
   const menu = useRef<HTMLDetailsElement>(null);
@@ -227,7 +227,7 @@ export function App() {
         </div>
         <div className="seg" role="group" aria-label="抽象度">
           {STAGES.map((s) => (
-            <button key={s.name} title={s.note} aria-pressed={status.zoom === s.zoom} onClick={() => map.current?.zoomTo(s.zoom)}>{s.name}</button>
+            <button key={s.name} title={s.note} aria-pressed={status.tier === s.tier} onClick={() => map.current?.showTier(s.tier)}>{s.name}</button>
           ))}
         </div>
       </header>
@@ -235,7 +235,7 @@ export function App() {
       {linking && node && <p className="banner">「{nameOf(node)}」の合流先を選んでください<button onClick={() => setLinking(false)}>やめる</button></p>}
       <main>
         {graph.nodes.length
-          ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} onStatus={setStatus} onSelect={pick} />
+          ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} linking={linking} onStatus={setStatus} onSelect={pick} />
           : <div className="empty"><p>このマップにはまだノードがありません。</p><button className="primary" onClick={() => setAsk({ type: "add", parentId: null, relation: "branch" })}>最初のノードを追加</button></div>}
         <Panel {...{ graph, maps, selected, tab, busy, run, develop }} open={sheet} ask={setAsk} link={() => { setLinking(true); setSheet(false); }}
           onTab={(t) => { setTab(t); setSheet(true); }} onClose={() => setSheet(false)} onSelect={select}

@@ -34,7 +34,7 @@ export function exportMap(db: Db, mapId: number): Own {
   if (!g) throw new UserError("マップが見つかりません");
   return {
     format: "fork-talk", version: 1, title: g.map.title,
-    nodes: g.nodes.map(({ mapId: _, ...n }) => n),
+    nodes: g.nodes.map(({ mapId: _m, talks: _t, ...n }) => n),
     edges: g.edges.map(({ id: _, ...e }) => e),
     chapters: g.chapters.map(({ id: _, ...c }) => c),
     messages: db.prepare("SELECT node_id AS nodeId, role, text FROM messages WHERE map_id = ? ORDER BY id").all(mapId) as Own["messages"],

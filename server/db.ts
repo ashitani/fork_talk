@@ -148,7 +148,8 @@ export function getGraph(db: Db, mapId: number): Graph | null {
   const map = listMaps(db).find((m) => m.id === mapId);
   if (!map) return null;
   const nodes = db.prepare(
-    `SELECT id, map_id AS mapId, title, role, label, gist, body, kind, level, origin
+    `SELECT id, map_id AS mapId, title, role, label, gist, body, kind, level, origin,
+       (SELECT count(*) FROM messages m WHERE m.node_id = nodes.id AND m.role = 'user') AS talks
      FROM nodes WHERE map_id = ? ORDER BY id`,
   ).all(mapId) as GraphNode[];
   const edges = db.prepare(

@@ -26,7 +26,12 @@ test("ノードで会話し、育った話を子ノードへ切り分ける", as
   await page.screenshot({ path: `test-results/shots/${info.project.name}-会話.png` });
   await page.getByRole("button", { name: "切り分ける" }).click();
   await expect(page.getByTestId("count")).toHaveText("ノード 18/18");
-  await expect(card(page, "育った論点")).toContainText("AI");
+  // 会話の量は吹き出しで出し、ありふれたタグは出さない
+  await expect(card(page, "置き場所の候補を試す").locator(".talks")).toHaveText("3");
+  await expect(card(page, "育った論点").locator(".talks, .tag")).toHaveCount(0);
+  await idle(page);
+  expect(await problems(page)).toEqual([]);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-吹き出し.png` });
   await page.getByRole("button", { name: "元に戻す" }).click();
 });
 
