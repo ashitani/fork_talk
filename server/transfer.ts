@@ -10,14 +10,15 @@ const text = z.string().default("");
 
 const Own = z.object({
   format: z.literal("fork-talk"),
+  // label と body は、見出しと要旨に一本化する前に書き出したファイルにだけある
   version: z.literal(1),
   title: z.string().trim().min(1),
   nodes: z.array(z.object({
-    id: z.number(), title: z.string(), role: z.string().nullable().default(null), label: text, gist: text, body: text, kind: Kind,
+    id: z.number(), title: z.string(), role: z.string().nullable().default(null), gist: text, kind: Kind, label: z.string().optional(), body: z.string().optional(),
     level: z.number().default(2), origin: z.enum(["original", "bridge", "ai", "manual"]),
-  })).max(5000),
+  }).transform(({ label, body, ...n }) => ({ ...n, title: label || n.title, gist: n.gist || body || "" }))).max(5000),
   edges: z.array(z.object({ fromId: z.number(), toId: z.number(), kind: EdgeKind, label: text })),
-  chapters: z.array(z.object({ headId: z.number(), badge: z.string() })).default([]),
+  chapters: z.array(z.object({ headId: z.number() })).default([]),
   messages: z.array(z.object({ nodeId: z.number().nullable(), role: z.enum(["user", "assistant"]), text: z.string() })).default([]),
 });
 type Own = z.infer<typeof Own>;
@@ -56,10 +57,10 @@ export function importMap(db: Db, data: unknown): Result {
   return record(db, () => {
     const mapId = Number(db.prepare("INSERT INTO maps (title) VALUES (?)").run(src.title).lastInsertRowid);
     const ids = new Map<number, number>();
-    const node = db.prepare(`INSERT INTO nodes (map_id,title,role,label,gist,body,kind,level,origin)
-      VALUES (@mapId,@title,@role,@label,@gist,@body,@kind,@level,@origin)`);
-    for (const { id, title, role, label, gist, body, kind, level, origin } of src.nodes) {
-      ids.set(id, Number(node.run({ mapId, title, role, label, gist, body, kind, level, origin }).lastInsertRowid));
+    const node = db.prepare(`INSERT INTO nodes (map_id,title,role,gist,kind,level,origin)
+      VALUES (@mapId,@title,@role,@gist,@kind,@level,@origin)`);
+    for (const { id, title, role, gist, kind, level, origin } of src.nodes) {
+      ids.set(id, Number(node.run({ mapId, title, role, gist, kind, level, origin }).lastInsertRowid));
     }
     const at = (id: number) => {
       const v = ids.get(id);
@@ -67,9 +68,7 @@ export function importMap(db: Db, data: unknown): Result {
       return v;
     };
     for (const e of src.edges) if (e.fromId !== e.toId) db.prepare("INSERT INTO edges (from_id,to_id,kind,label) VALUES (?,?,?,?)").run(at(e.fromId), at(e.toId), e.kind, e.label);
-    for (const headId of new Set(src.chapters.map((c) => c.headId))) {
-      db.prepare("INSERT INTO chapters (head_id,badge) VALUES (?,?)").run(at(headId), src.chapters.find((c) => c.headId === headId)!.badge);
-    }
+    for (const headId of new Set(src.chapters.map((c) => c.headId))) db.prepare("INSERT INTO chapters (head_id) VALUES (?)").run(at(headId));
     for (const m of src.messages) db.prepare("INSERT INTO messages (map_id,node_id,role,text) VALUES (?,?,?,?)").run(mapId, m.nodeId === null ? null : at(m.nodeId), m.role, m.text);
     return { label: `「${src.title.slice(0, 16)}」を読み込み`, mapId, nodeId: null };
   });

@@ -1,8 +1,9 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { Command } from "../commands.ts";
 import type { Gap, Graph, GraphNode, MapInfo, NodeKind } from "../types.ts";
 import { KIND, Tags } from "./Card.tsx";
 import { Chat } from "./Chat.tsx";
+import { Menu } from "./Menu.tsx";
 import { useDragSize } from "./useDragSize.ts";
 
 export type Ask =
@@ -20,8 +21,6 @@ interface Props {
   develop: (nodeId: number) => void; relabel: (nodeId: number) => void; approveGap: (g: Gap, develop: boolean) => void;
   onChat: () => void;
 }
-
-export const nameOf = (n: { label: string; title: string }) => n.label || n.title;
 
 export function KindSelect({ value }: { value: NodeKind }) {
   return (
@@ -67,7 +66,7 @@ function EmptyPane({ graph, onSelect, ask }: Props) {
       {graph.gaps.length > 0 && (
         <>
           <h3>補完の候補</h3>
-          <ul className="list">{graph.gaps.map((g) => <li key={g.id}><button onClick={() => onSelect(-g.id)}>{nameOf(g)}</button></li>)}</ul>
+          <ul className="list">{graph.gaps.map((g) => <li key={g.id}><button onClick={() => onSelect(-g.id)}>{g.title}</button></li>)}</ul>
         </>
       )}
     </div>
@@ -75,13 +74,12 @@ function EmptyPane({ graph, onSelect, ask }: Props) {
 }
 
 function GapPane({ graph, gap, run, approveGap, busy }: Props & { gap: Gap }) {
-  const byId = (id: number) => nameOf(graph.nodes.find((n) => n.id === id)!);
+  const byId = (id: number) => graph.nodes.find((n) => n.id === id)!.title;
   return (
     <div className="scroll">
       <p className="hint">「{byId(gap.fromId)}」と「{byId(gap.toId)}」の間を埋める候補です。</p>
       <h2>{gap.title}</h2>
       {gap.gist && <p className="gist">{gap.gist}</p>}
-      <p className="body">{gap.body}</p>
       <h3>飛んでいるところ</h3>
       <p className="body">{gap.reason}</p>
       <div className="row">
@@ -95,10 +93,10 @@ function GapPane({ graph, gap, run, approveGap, busy }: Props & { gap: Gap }) {
 
 function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, onChat }: Props & { node: GraphNode }) {
   const [editing, setEditing] = useState(false);
-  const chapter = graph.chapters.find((c) => c.headId === node.id);
+  const chapter = graph.chapters.some((c) => c.headId === node.id);
   const merges = graph.edges.filter((e) => e.kind === "merge" && (e.fromId === node.id || e.toId === node.id));
   const others = maps.filter((m) => m.id !== graph.map.id);
-  const byId = (id: number) => nameOf(graph.nodes.find((n) => n.id === id)!);
+  const titleOf = (id: number) => graph.nodes.find((n) => n.id === id)!.title;
 
   if (editing) {
     return (
@@ -106,16 +104,11 @@ function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, o
         e.preventDefault();
         const f = new FormData(e.currentTarget);
         const text = (k: string) => String(f.get(k) ?? "").trim();
-        const next = { title: text("title"), label: text("label"), gist: text("gist"), body: text("body") };
-        // 内容を変えて見出しと要旨に触れていなければ、空にして作り直してもらう
-        if ((next.title !== node.title || next.body !== node.body.trim()) && next.label === node.label && next.gist === node.gist) next.label = next.gist = "";
-        if (await run({ type: "updateNode", id: node.id, ...next, kind: text("kind") as NodeKind })) setEditing(false);
+        if (await run({ type: "updateNode", id: node.id, title: text("title"), gist: text("gist"), kind: text("kind") as NodeKind })) setEditing(false);
       }}>
         <label>見出し<textarea name="title" rows={2} required maxLength={200} defaultValue={node.title} autoFocus /></label>
-        <label>本文<textarea name="body" rows={8} defaultValue={node.body} /></label>
+        <label>要旨 <small>空ならAIが付けます</small><textarea name="gist" rows={6} maxLength={20000} defaultValue={node.gist} /></label>
         <KindSelect value={node.kind} />
-        <label>短い見出し <small>地図に出ます。空ならAIが付けます</small><input name="label" maxLength={100} defaultValue={node.label} /></label>
-        <label>要旨 <small>ノードを押すと見えます。空ならAIが付けます</small><textarea name="gist" rows={3} maxLength={500} defaultValue={node.gist} /></label>
         <div className="actions">
           <button type="button" onClick={() => setEditing(false)}>やめる</button>
           <button className="primary">保存</button>
@@ -123,47 +116,47 @@ function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, o
       </form>
     );
   }
+  const icon = (paths: ReactNode) => <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">{paths}</svg>;
+  const waiting = busy.length > 0;
   return (
     <Chat target={{ nodeId: node.id }} onDone={onChat} placeholder="このノードについて話す"
       empty="このノードの話題について、AIと会話できます。「今の話を2つの枝にして」のように、地図の変更も頼めます。"
-      onProposal={(p, accept) => run({ type: accept ? "approveSplit" : "dismissSplit", id: p.id })}>
-      <h2>{node.title}</h2>
-      <Tags node={node} />
-      {node.gist && <p className="gist">{node.gist}</p>}
-      {node.body && <p className="body">{node.body}</p>}
-      <div className="row">
-        <button onClick={() => setEditing(true)}>内容を編集</button>
-        <button disabled={busy.length > 0} onClick={() => ask({ type: "branch", node })}>AIで続きを作る</button>
-        {node.origin === "bridge" && <button disabled={busy.length > 0} onClick={() => develop(node.id)}>この隙間を掘り下げる</button>}
-      </div>
-      <details className="more">
-        <summary>つなぐ・まとめる・削除</summary>
-        <div className="row">
-          <button onClick={() => ask({ type: "add", parentId: node.id, relation: "flow" })}>続きを追加</button>
-          <button onClick={() => ask({ type: "add", parentId: node.id, relation: "branch" })}>分岐を追加</button>
-          <button onClick={link}>合流先を選ぶ</button>
-          <button onClick={() => void run({ type: "setChapter", nodeId: node.id, on: !chapter })}>{chapter ? `章 ${chapter.badge} を解除` : "ここから章にする"}</button>
-          <button disabled={busy.length > 0} onClick={() => relabel(node.id)}>見出しと要旨を作り直す</button>
-          <button onClick={() => ask({ type: "split", node })}>ここから新しいマップへ</button>
-          {others.length > 0 && (
-            <select aria-label="ここから別のマップへ移す" value="" onChange={(e) => void run({ type: "moveSubtree", nodeId: node.id, mapId: Number(e.target.value) })}>
-              <option value="" disabled>別のマップへ移す…</option>
-              {others.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
-            </select>
-          )}
-          <button className="danger-text" onClick={() => ask({ type: "deleteNode", node })}>このノードを削除</button>
+      onProposal={(p, accept) => run({ type: accept ? "approveSplit" : "dismissSplit", id: p.id })}
+      pinned={(
+        <div className="about">
+          <div className="line">
+            <div className="name"><h2>{node.title}</h2><Tags node={node} /></div>
+            <button className="edit-button" aria-label="編集" title="見出しと要旨を編集" onClick={() => setEditing(true)}>
+              {icon(<path d="M12.5 20H21M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />)}
+            </button>
+            <Menu name="その他の操作" icon={icon(<><path d="M10.3 5.3L10.5 2.5L13.5 2.5L13.7 5.3L15.5 6.1L17.6 4.2L19.8 6.4L17.9 8.5L18.7 10.3L21.5 10.5L21.5 13.5L18.7 13.7L17.9 15.5L19.8 17.6L17.6 19.8L15.5 17.9L13.7 18.7L13.5 21.5L10.5 21.5L10.3 18.7L8.5 17.9L6.4 19.8L4.2 17.6L6.1 15.5L5.3 13.7L2.5 13.5L2.5 10.5L5.3 10.3L6.1 8.5L4.2 6.4L6.4 4.2L8.5 6.1Z" /><circle cx="12" cy="12" r="3" /></>)}>
+              <button disabled={waiting} onClick={() => ask({ type: "branch", node })}>AIで続きを作る</button>
+              {node.origin === "bridge" && <button disabled={waiting} onClick={() => develop(node.id)}>この隙間を掘り下げる</button>}
+              <button disabled={waiting} onClick={() => relabel(node.id)}>見出しと要旨を作り直す</button>
+              <hr />
+              <button onClick={() => ask({ type: "add", parentId: node.id, relation: "flow" })}>続きを追加</button>
+              <button onClick={() => ask({ type: "add", parentId: node.id, relation: "branch" })}>分岐を追加</button>
+              <button onClick={link}>合流先を選ぶ</button>
+              {merges.map((e) => (
+                <button key={e.id} onClick={() => void run({ type: "deleteMerge", id: e.id })}>
+                  {e.fromId === node.id ? `「${titleOf(e.toId)}」への合流を解除` : `「${titleOf(e.fromId)}」からの合流を解除`}
+                </button>
+              ))}
+              <hr />
+              <button onClick={() => void run({ type: "setChapter", nodeId: node.id, on: !chapter })}>{chapter ? "章の始まりを解除" : "ここから章にする"}</button>
+              <button onClick={() => ask({ type: "split", node })}>ここから新しいマップへ</button>
+              {others.length > 0 && (
+                <select aria-label="ここから別のマップへ移す" value="" onChange={(e) => void run({ type: "moveSubtree", nodeId: node.id, mapId: Number(e.target.value) })}>
+                  <option value="" disabled>別のマップへ移す…</option>
+                  {others.map((m) => <option key={m.id} value={m.id}>{m.title}</option>)}
+                </select>
+              )}
+              <hr />
+              <button className="danger-text" onClick={() => ask({ type: "deleteNode", node })}>このノードを削除</button>
+            </Menu>
+          </div>
+          {node.gist && <p className="gist">{node.gist}</p>}
         </div>
-      </details>
-      {merges.length > 0 && (
-        <ul className="list">
-          {merges.map((e) => (
-            <li key={e.id}>
-              <span>{e.fromId === node.id ? `→ ${byId(e.toId)} へ合流` : `← ${byId(e.fromId)} から合流`}</span>
-              <button onClick={() => void run({ type: "deleteMerge", id: e.id })}>解除</button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Chat>
+      )} />
   );
 }

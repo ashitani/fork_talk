@@ -118,10 +118,10 @@ describe("ランダムなマップ", () => {
       const chapters: Chapter[] = [];
       for (let id = 1; id <= size; id++) {
         const text = (n: number) => "あ".repeat(1 + Math.floor(r() * n));
-        nodes.push({ id, mapId: 1, title: text(40), role: null, label: text(16), gist: text(40), body: text(200), kind: "claim", level: 1 + Math.floor(r() * 3), origin: "original", talks: 0 });
+        nodes.push({ id, mapId: 1, title: text(16), role: null, gist: text(40), kind: "claim", level: 1 + Math.floor(r() * 3), origin: "original", talks: 0 });
         if (id > 1 && r() < 0.95) edges.push({ id, fromId: r() < 0.6 ? id - 1 : 1 + Math.floor(r() * (id - 1)), toId: id, kind: r() < 0.6 ? "flow" : "branch", label: r() < 0.4 ? text(6) : "" });
         if (id > 3 && r() < 0.12) edges.push({ id: 1000 + id, fromId: 1 + Math.floor(r() * (id - 1)), toId: id, kind: "merge", label: r() < 0.5 ? text(6) : "" });
-        if (r() < 0.15) chapters.push({ id, headId: id, badge: "①" });
+        if (r() < 0.15) chapters.push({ id, headId: id });
       }
       const s = buildStructure(nodes, edges, chapters);
       const states: [string, Hidden][] = [["閉", closeAll(s)], ["大枠", upTo(s, 0)], ["流れ", upTo(s, 1)], ["全部", upTo(s, 2)]];
@@ -150,13 +150,13 @@ describe("分岐だけで育つマップ", () => {
     expect(shown(s, open(s, open(s, shut, 1), 2))).toEqual([1, 2, 3, 4, 5]);
   });
 
-  const node = (id: number): GraphNode => ({ ...seedGraph().nodes[0], id, title: "題", label: "題", gist: "要旨", body: "本文", level: 1 });
+  const node = (id: number): GraphNode => ({ ...seedGraph().nodes[0], id, title: "題", gist: "要旨", level: 1 });
   const e = (id: number, fromId: number, toId: number, kind: GraphEdge["kind"] = "branch"): GraphEdge => ({ id, fromId, toId, kind, label: "" });
   const mid = (l: Layout, id: number) => { const n = l.nodes.get(id)!; return n.x + n.w / 2; };
   const edges = [e(1, 1, 2), e(2, 1, 3), e(3, 2, 4), e(4, 2, 5)];
 
   const box = (l: Layout, id: number) => l.nodes.get(id)!;
-  const chaptered = [[], [{ id: 1, headId: 2, badge: "①" }, { id: 2, headId: 3, badge: "②" }]];
+  const chaptered = [[], [{ id: 1, headId: 2 }, { id: 2, headId: 3 }]];
 
   it("一覧では、ファイル一覧のように字下げして上から順に積む", () => {
     for (const chapters of chaptered) {
@@ -189,7 +189,7 @@ describe("分岐だけで育つマップ", () => {
 
   it("続きは真下、分岐はその右の下の段に来る", () => {
     for (const dir of ["vertical", "list"] as const) {
-    const l = setup([1, 2, 3].map(node), [e(1, 1, 2, "flow"), e(2, 1, 3)], [{ id: 1, headId: 1, badge: "①" }])(dir);
+    const l = setup([1, 2, 3].map(node), [e(1, 1, 2, "flow"), e(2, 1, 3)], [{ id: 1, headId: 1 }])(dir);
     expect(mid(l, 2)).toBeCloseTo(mid(l, 1));
     expect(box(l, 3).y).toBeCloseTo(box(l, 2).y);
     expect(box(l, 3).x).toBeGreaterThan(box(l, 2).x + box(l, 2).w);
@@ -200,7 +200,7 @@ describe("分岐だけで育つマップ", () => {
     const n = 12;
     const many = Array.from({ length: n }, (_, i) => [...(i ? [e(i, i, i + 1, "flow")] : []), e(100 + i, i + 1, 100 + i), e(200 + i, i + 1, 200 + i)]).flat();
     const ids = Array.from({ length: n }, (_, i) => [i + 1, 100 + i, 200 + i]).flat();
-    const l = setup(ids.map(node), many, [{ id: 1, headId: 1, badge: "①" }])("list");
+    const l = setup(ids.map(node), many, [{ id: 1, headId: 1 }])("list");
     expect(l.bounds.w).toBeLessThan(1100);
     expect(findOverlaps(l)).toEqual([]);
   });
@@ -221,7 +221,7 @@ describe("横幅に収める", () => {
 
 describe("壊れたデータ", () => {
   it("循環や二重の親があっても止まらない", () => {
-    const node = (id: number): GraphNode => ({ id, mapId: 1, title: "t", role: null, label: "l", gist: "g", body: "b", kind: "claim", level: 1, origin: "original", talks: 0 });
+    const node = (id: number): GraphNode => ({ id, mapId: 1, title: "t", role: null, gist: "g", kind: "claim", level: 1, origin: "original", talks: 0 });
     const e = (id: number, fromId: number, toId: number, kind: GraphEdge["kind"] = "flow"): GraphEdge => ({ id, fromId, toId, kind, label: "" });
     const s = buildStructure([1, 2, 3].map(node), [e(1, 1, 2), e(2, 2, 3), e(3, 3, 1), e(4, 1, 3, "merge"), e(5, 9, 1)], []);
     expect(s.trees.list[0].cells.size).toBe(3);

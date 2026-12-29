@@ -3,7 +3,7 @@ import { rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { ensureMap, getGraph, listMaps, openDb } from "../server/db.ts";
+import { ensureMap, getGraph, listMaps, openDb, type Db } from "../server/db.ts";
 import { historyLabels, travel } from "../server/history.ts";
 import { splitTitle } from "../server/import-muse.ts";
 import { seed } from "./sample.ts";
@@ -21,34 +21,69 @@ it("見本の章と補完を読み取る", () => {
   seed(db);
   const g = getGraph(db, 1)!;
   expect([g.nodes.length, g.edges.length]).toEqual([17, 17]);
-  expect(g.chapters.map((c) => c.badge)).toEqual(["①", "②", "③", "結"]);
+  expect(g.chapters.map((c) => c.headId)).toEqual([1, 9, 10, 11]);
   expect(g.nodes.filter((n) => n.origin === "bridge")).toHaveLength(3);
   expect(getGraph(db, 99)).toBeNull();
 });
 
-it("ドラッグ移動があった頃のDBも、移動の履歴だけを除いて引き継ぐ", () => {
-  const path = join(tmpdir(), `fork-talk-migrate-${process.pid}.db`);
+/** 以前の版の表に戻したDBを作り、いまの版で開き直す */
+function upgrade(version: 4 | 5, setup: string, check: (db: Db) => void) {
+  const path = join(tmpdir(), `fork-talk-migrate-${process.pid}-${version}.db`);
   try {
     openDb(path).close();
     const old = new Database(path);
-    for (const c of ["ox", "oy", "lox", "loy", "hox", "hoy"]) old.exec(`ALTER TABLE nodes ADD COLUMN ${c} REAL NOT NULL DEFAULT 0`);
-    old.exec(`
-      INSERT INTO maps (id, title) VALUES (1, 'm');
-      INSERT INTO nodes (id, map_id, title, kind, origin, ox) VALUES (1, 1, '後', 'claim', 'manual', 5);
-      INSERT INTO ops (id, label, map_id, from_map_id) VALUES (1, '編集', 1, 1), (2, '移動', 1, 1);
-      INSERT INTO changes (op_id, tbl, row_id, before, after) VALUES
-        (1, 'nodes', 1, '{"id":1,"title":"前","ox":0}', '{"id":1,"title":"後","ox":0}'),
-        (2, 'nodes', 1, '{"id":1,"title":"後","ox":0}', '{"id":1,"title":"後","ox":5}');
-      PRAGMA user_version = 4`);
+    for (const t of ["nodes", "splits", "gaps"]) for (const c of ["label", "body"]) old.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
+    old.exec("ALTER TABLE chapters ADD COLUMN badge TEXT NOT NULL DEFAULT ''; DROP TABLE old_texts");
+    if (version === 4) for (const c of ["ox", "oy", "lox", "loy", "hox", "hoy"]) old.exec(`ALTER TABLE nodes ADD COLUMN ${c} REAL NOT NULL DEFAULT 0`);
+    old.exec(`INSERT INTO maps (id, title) VALUES (1, 'm'); ${setup}; PRAGMA user_version = ${version}`);
     old.close();
     const db = openDb(path);
-    expect(historyLabels(db).undo).toBe("編集");
-    travel(db, "undo");
-    expect(getGraph(db, 1)!.nodes[0].title).toBe("前");
+    check(db);
     db.close();
   } finally {
     for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });
   }
+}
+
+it("ドラッグ移動があった頃のDBも、移動の履歴だけを除いて引き継ぐ", () => {
+  upgrade(4, `
+    INSERT INTO nodes (id, map_id, title, kind, origin, ox) VALUES (1, 1, '後', 'claim', 'manual', 5);
+    INSERT INTO ops (id, label, map_id, from_map_id) VALUES (1, '編集', 1, 1), (2, '移動', 1, 1);
+    INSERT INTO changes (op_id, tbl, row_id, before, after) VALUES
+      (1, 'nodes', 1, '{"id":1,"title":"前","ox":0}', '{"id":1,"title":"後","ox":0}'),
+      (2, 'nodes', 1, '{"id":1,"title":"後","ox":0}', '{"id":1,"title":"後","ox":5}')`, (db) => {
+    expect(historyLabels(db).undo).toBe("編集");
+    travel(db, "undo");
+    expect(getGraph(db, 1)!.nodes[0].title).toBe("前");
+  });
+});
+
+it("見出しと本文が別だった頃のDBは、短い見出しと要旨に一本化し、元の文章と履歴を残す", () => {
+  const row = (o: object) => JSON.stringify({ id: 3, map_id: 1, title: "消した長い見出し", role: null, source_title: null, label: "消した", gist: "", body: "消した本文", kind: "claim", level: 2, origin: "manual", ...o });
+  upgrade(5, `
+    INSERT INTO nodes (id, map_id, title, label, gist, body, kind, origin) VALUES
+      (1, 1, '長い見出し', '短い', '要旨', '本文', 'claim', 'ai'), (2, 1, '見出しだけ', '', '', '本文だけ', 'claim', 'manual');
+    INSERT INTO chapters (id, head_id, badge) VALUES (1, 1, '①');
+    INSERT INTO gaps (id, map_id, from_id, to_id, title, label, gist, body, reason) VALUES (1, 1, 1, 2, '長い候補', '候補', '候補の要旨', '候補の本文', '理由');
+    INSERT INTO ops (id, label, map_id, from_map_id) VALUES (1, '削除', 1, 1), (2, '編集', 1, 1), (3, '本文だけの編集', 1, 1);
+    INSERT INTO changes (op_id, tbl, row_id, before, after) VALUES
+      (1, 'nodes', 3, '${row({})}', NULL),
+      (1, 'chapters', 9, '{"id":9,"head_id":3,"badge":"②"}', NULL),
+      (2, 'nodes', 1, '${row({ id: 1, label: "前の短い", gist: "要旨" })}', '${row({ id: 1, label: "短い", gist: "要旨" })}'),
+      (3, 'nodes', 1, '${row({ id: 1, label: "短い", gist: "要旨", body: "前" })}', '${row({ id: 1, label: "短い", gist: "要旨" })}')`, (db) => {
+    const texts = () => getGraph(db, 1)!.nodes.map((n) => [n.title, n.gist]);
+    expect(texts()).toEqual([["短い", "要旨"], ["見出しだけ", "本文だけ"]]);
+    expect(db.prepare("SELECT title, body FROM old_texts WHERE tbl = 'nodes' ORDER BY row_id").all()).toEqual([{ title: "長い見出し", body: "本文" }, { title: "見出しだけ", body: "本文だけ" }]);
+    expect(db.prepare("SELECT title, gist FROM gaps").get()).toEqual({ title: "候補", gist: "候補の要旨" });
+    expect(historyLabels(db).undo).toBe("編集");
+    travel(db, "undo");
+    expect(texts()[0]).toEqual(["前の短い", "要旨"]);
+    travel(db, "undo");
+    expect(texts()[2]).toEqual(["消した", "消した本文"]);
+    expect(getGraph(db, 1)!.chapters.map((c) => c.headId)).toEqual([1, 3]);
+    travel(db, "redo");
+    expect(texts()).toHaveLength(2);
+  });
 });
 
 it("見出しから章番号と役割を分ける", () => {

@@ -33,18 +33,18 @@ export function splitTitle(raw: string): { badge: string | null; role: string | 
 }
 
 export function convertMuse(data: MuseExport) {
-  const chapters: { headId: number; badge: string }[] = [];
+  const chapters: { headId: number }[] = [];
   const nodes = data.nodes.map((n) => {
     const { badge, role, title } = splitTitle(n.title);
-    if (badge) chapters.push({ headId: n.id, badge });
+    if (badge) chapters.push({ headId: n.id });
     const kind = n.kind as NodeKind;
     return {
-      ...n,
+      id: n.id,
+      level: n.level,
       kind,
       origin: n.origin as Origin,
-      title,
-      sourceTitle: n.title,
-      label: splitTitle(n.label).title,
+      title: splitTitle(n.label).title || title,
+      gist: n.gist || n.body,
       // 種類タグ「結論」と二重に出さない
       role: kind === "decision" && role === "結論" ? null : role,
     };

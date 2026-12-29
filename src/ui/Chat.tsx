@@ -6,8 +6,10 @@ import { useComposerHeight } from "./useComposerHeight.ts";
 import { useDictation } from "./useDictation.ts";
 
 /** target ごとに key を変えて使う */
-export function Chat({ target, empty, placeholder, chips = [], children, onDone, onProposal }: {
-  target: Target; empty: string; placeholder: string; chips?: string[]; children?: ReactNode;
+export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, onProposal }: {
+  target: Target; empty: string; placeholder: string; chips?: string[];
+  /** 会話を送っても、いつも上に見せておくもの */
+  pinned?: ReactNode;
   /** 返答が保存された */
   onDone: () => void;
   onProposal?: (p: SplitProposal, accept: boolean) => Promise<boolean>;
@@ -80,8 +82,8 @@ export function Chat({ target, empty, placeholder, chips = [], children, onDone,
 
   return (
     <>
+      {pinned}
       <div className="scroll" ref={scroll}>
-        {children}
         <div className="chat" aria-live="polite">
           {state && !state.messages.length && !waiting && <p className="hint">{empty}</p>}
           {state?.messages.map((m) => <p key={m.id} className={`msg ${m.role}`}>{m.text}</p>)}

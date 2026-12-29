@@ -15,9 +15,9 @@ const dump = () => JSON.stringify(["maps", "nodes", "edges", "chapters"].map((t)
 const graph = (id = 1) => getGraph(db, id)!;
 
 const COMMANDS: Command[] = [
-  { type: "addNode", mapId: 1, parentId: 7, relation: "branch", title: "新しい枝", body: "", kind: "question" },
-  { type: "addNode", mapId: 1, parentId: null, relation: "branch", title: "独立", body: "", kind: "topic" },
-  { type: "updateNode", id: 2, title: "変更後", label: "", gist: "", body: "本文", kind: "claim" },
+  { type: "addNode", mapId: 1, parentId: 7, relation: "branch", title: "新しい枝", gist: "", kind: "question" },
+  { type: "addNode", mapId: 1, parentId: null, relation: "branch", title: "独立", gist: "", kind: "topic" },
+  { type: "updateNode", id: 2, title: "変更後", gist: "要旨", kind: "claim" },
   { type: "deleteNode", id: 9 },
   { type: "deleteNode", id: 1 },
   { type: "addMerge", fromId: 14, toId: 11, label: "" },
@@ -80,12 +80,12 @@ describe("編集", () => {
   });
   it("章の頭を消すと、続きのノードが章を引き継ぐ", () => {
     execute(db, { type: "deleteNode", id: 9 });
-    expect(graph().chapters.find((c) => c.badge === "②")!.headId).toBe(15);
+    expect(graph().chapters.map((c) => c.headId)).toEqual([1, 15, 10, 11]);
   });
   it("切り分けると、配下だけが移り、外との線は切れる", () => {
     const r = execute(db, { type: "splitMap", nodeId: 10, title: "地図UI" });
     expect(graph(r.mapId).nodes.map((n) => n.id)).toEqual([10, 11, 13]);
-    expect(graph(r.mapId).chapters.map((c) => c.badge)).toEqual(["③", "結"]);
+    expect(graph(r.mapId).chapters.map((c) => c.headId)).toEqual([10, 11]);
     expect(graph().nodes).toHaveLength(14);
     expect(db.prepare("SELECT count(*) AS n FROM edges").get()).toEqual({ n: 16 });
   });

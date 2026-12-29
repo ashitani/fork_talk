@@ -19,17 +19,17 @@ export const Tags = memo(function Tags({ node, talks = false }: { node: GraphNod
   if (!tags.length && !spoken) return null;
   return (
     <div className="tags">
-      {spoken && <span className="talks" title={`ここで${node.talks}回話しました`} aria-label={`会話${node.talks}回`}>{node.talks}</span>}
       {tags.map(([name, text]) => <span key={text} className={`tag ${name}`}>{text}</span>)}
+      {spoken && <span className="talks" title={`ここで${node.talks}回話しました`} aria-label={`会話${node.talks}回`}>{node.talks}</span>}
     </div>
   );
 });
 
-/** 地図では見出しだけを見せる。要旨と本文は、押したときにパネルで読む */
+/** 地図では見出しだけを見せる。要旨は、押したときにパネルで読む */
 export const Face = memo(function Face({ node }: { node: GraphNode }) {
   return (
     <>
-      <div className="inner"><h2>{node.label || node.title}</h2></div>
+      <div className="inner"><h2>{node.title}</h2></div>
       <Tags node={node} talks />
     </>
   );

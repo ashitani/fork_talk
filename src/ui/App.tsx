@@ -3,9 +3,10 @@ import type { Command, Snapshot } from "../commands.ts";
 import type { Direction, Gap, NodeKind } from "../types.ts";
 import { api } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
+import { Menu } from "./Menu.tsx";
 import { withGhosts } from "./ghosts.ts";
 import { MapView, type MapHandle, type MapStatus } from "./MapView.tsx";
-import { KindSelect, nameOf, Panel, type Ask, type Tab } from "./Panel.tsx";
+import { KindSelect, Panel, type Ask, type Tab } from "./Panel.tsx";
 
 const STAGES = [
   { tier: 0, name: "大枠", note: "章だけを見せる" },
@@ -32,7 +33,6 @@ export function App() {
   const [status, setStatus] = useState<MapStatus>({ tier: null, visible: 0 });
   const map = useRef<MapHandle>(null);
   const file = useRef<HTMLInputElement>(null);
-  const menu = useRef<HTMLDetailsElement>(null);
   const reveal = useRef<number | null>(null);
   const [tab, setTab] = useState<Tab>("node");
   /** スマートフォンの下部シートが開いているか */
@@ -85,8 +85,8 @@ export function App() {
   }, [apply]);
 
   const fillLabels = useCallback(async (snapshot: Snapshot | null) => {
-    if (!snapshot?.graph.nodes.some((n) => !n.label || !n.gist)) return;
-    const label = "見出しと要旨を付けています";
+    if (!snapshot?.graph.nodes.some((n) => !n.gist)) return;
+    const label = "要旨を付けています";
     setBusy((b) => [...b, label]);
     try {
       await api.labels(snapshot.graph.map.id);
@@ -116,12 +116,6 @@ export function App() {
     if (reveal.current !== null) map.current?.show(reveal.current);
     reveal.current = null;
   }, [state]);
-
-  useEffect(() => {
-    const close = (e: PointerEvent) => { if (menu.current?.open && !menu.current.contains(e.target as Node)) menu.current.open = false; };
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
-  }, []);
 
   useEffect(() => {
     if (!notice) return;
@@ -198,15 +192,12 @@ export function App() {
             {maps.map((m) => <option key={m.id} value={m.id}>{m.title}（{m.nodeCount}）</option>)}
           </select>
           <button onClick={() => setAsk({ type: "createMap" })}>＋新しいマップ</button>
-          <details className="menu" ref={menu} onClick={(e) => { if ((e.target as HTMLElement).closest(".menu-items")) e.currentTarget.open = false; }}>
-            <summary aria-label="マップの操作">…</summary>
-            <div className="menu-items">
+          <Menu name="マップの操作" icon="…">
               <button onClick={() => setAsk({ type: "renameMap" })}>名前を変更</button>
               <a href={`/api/export?map=${graph.map.id}`} download>JSONに書き出す</a>
               <button onClick={() => file.current!.click()}>JSONを読み込む</button>
               <button disabled={maps.length < 2} onClick={() => setAsk({ type: "deleteMap" })}>マップを削除</button>
-            </div>
-          </details>
+          </Menu>
           <input ref={file} type="file" accept=".json,application/json" hidden aria-label="読み込むJSON"
             onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
@@ -232,14 +223,14 @@ export function App() {
         </div>
       </header>
       {error && <p className="error" role="alert">{error}<button onClick={() => setError(null)}>閉じる</button></p>}
-      {linking && node && <p className="banner">「{nameOf(node)}」の合流先を選んでください<button onClick={() => setLinking(false)}>やめる</button></p>}
+      {linking && node && <p className="banner">「{node.title}」の合流先を選んでください<button onClick={() => setLinking(false)}>やめる</button></p>}
       <main>
         {graph.nodes.length
           ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} linking={linking} onStatus={setStatus} onSelect={pick} />
           : <div className="empty"><p>このマップにはまだノードがありません。</p><button className="primary" onClick={() => setAsk({ type: "add", parentId: null, relation: "branch" })}>最初のノードを追加</button></div>}
         <Panel {...{ graph, maps, selected, tab, busy, run, develop }} open={sheet} ask={setAsk} link={() => { setLinking(true); setSheet(false); }}
           onTab={(t) => { setTab(t); setSheet(true); }} onClose={() => setSheet(false)} onSelect={select}
-          relabel={(id) => void work("見出しと要旨を付けています", () => api.labels(graph.map.id, id))}
+          relabel={(id) => void work("見出しと要旨を作り直しています", () => api.labels(graph.map.id, id))}
           approveGap={(g, d) => void approveGap(g, d)} onChat={chatDone} />
         {(busy.length > 0 || notice) && <p className="toast" role="status">{busy.length ? <span className="dots">{busy.at(-1)}</span> : notice}</p>}
       </main>
@@ -257,30 +248,30 @@ function AskDialog({ ask, state, run, branch, close }: { branch: (nodeId: number
     case "add":
       return (
         <Dialog title={ask.parentId === null ? "独立したノードを追加" : ask.relation === "flow" ? "続きを追加" : "分岐を追加"} submit="追加" onClose={close}
-          onSubmit={(f) => run({ type: "addNode", mapId: map.id, parentId: ask.parentId, relation: ask.relation, title: text(f, "title"), body: text(f, "body"), kind: text(f, "kind") as NodeKind })}>
+          onSubmit={(f) => run({ type: "addNode", mapId: map.id, parentId: ask.parentId, relation: ask.relation, title: text(f, "title"), gist: text(f, "gist"), kind: text(f, "kind") as NodeKind })}>
           <label>見出し<input name="title" required maxLength={200} autoFocus /></label>
-          <label>本文<textarea name="body" rows={5} /></label>
+          <label>要旨 <small>空ならAIが付けます</small><textarea name="gist" rows={3} /></label>
           <KindSelect value="claim" />
         </Dialog>
       );
     case "branch":
       return (
-        <Dialog title={`「${nameOf(ask.node)}」の続きをAIで作る`} submit="作る" onClose={close} onSubmit={async (f) => { branch(ask.node.id, text(f, "instruction")); return true; }}>
+        <Dialog title={`「${ask.node.title}」の続きをAIで作る`} submit="作る" onClose={close} onSubmit={async (f) => { branch(ask.node.id, text(f, "instruction")); return true; }}>
           <label>どんな続きがほしいか <small>空なら、次に考えるべきことを出します</small>
             <textarea name="instruction" rows={3} maxLength={2000} placeholder="例：反対の立場から考えて" autoFocus /></label>
         </Dialog>
       );
     case "deleteNode":
       return (
-        <Dialog title={`「${nameOf(ask.node)}」を削除しますか？`} submit="削除" danger onClose={close} onSubmit={() => run({ type: "deleteNode", id: ask.node.id })}>
+        <Dialog title={`「${ask.node.title}」を削除しますか？`} submit="削除" danger onClose={close} onSubmit={() => run({ type: "deleteNode", id: ask.node.id })}>
           <p>このノードだけを消し、続きのノードは手前のノードにつなぎ直します。「元に戻す」で取り消せます。</p>
         </Dialog>
       );
     case "split":
       return (
         <Dialog title="ここから新しいマップへ切り分ける" submit="切り分ける" onClose={close} onSubmit={(f) => run({ type: "splitMap", nodeId: ask.node.id, title: text(f, "title") })}>
-          <p>「{nameOf(ask.node)}」とその先のノードを移します。元のマップとの線は切れます。</p>
-          {mapName(nameOf(ask.node))}
+          <p>「{ask.node.title}」とその先のノードを移します。元のマップとの線は切れます。</p>
+          {mapName(ask.node.title)}
         </Dialog>
       );
     case "createMap":

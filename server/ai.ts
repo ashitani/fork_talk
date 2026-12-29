@@ -36,7 +36,7 @@ function say(db: Db, t: Target, role: Message["role"], text: string) {
 export function chatState(db: Db, t: Target): ChatState {
   mapIdOf(db, t);
   const proposal = "nodeId" in t
-    ? db.prepare("SELECT id, title, gist, body FROM splits WHERE node_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").get(t.nodeId) as SplitProposal | undefined
+    ? db.prepare("SELECT id, title, gist FROM splits WHERE node_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").get(t.nodeId) as SplitProposal | undefined
     : undefined;
   return { messages: messagesOf(db, t), partial: active.get(keyOf(t))?.partial ?? null, proposal: proposal ?? null };
 }
@@ -108,35 +108,38 @@ export async function considerSplit(db: Db, nodeId: number): Promise<void> {
   const r = await askJson({
     system: P.SPLIT, effort: "low",
     prompt: `${P.nodeContext(graph, nodeId)}\n\n<conversation>\n${P.transcript(messages)}\n</conversation>`,
-  }, z.object({ split: z.boolean(), title: z.string(), label: z.string(), gist: z.string(), body: z.string(), kind: Kind, summary: z.string() }));
+  }, z.object({ split: z.boolean(), title: z.string(), gist: z.string(), kind: Kind, summary: z.string() }));
   if (!r.split || !r.title.trim()) return;
   locate(db, nodeId); // 待つ間に消されていないか
-  db.prepare("INSERT INTO splits (node_id, title, label, gist, body, kind, summary, after_message) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-    .run(nodeId, r.title, r.label, r.gist, r.body, r.kind, r.summary, messages.at(-1)!.id);
+  db.prepare("INSERT INTO splits (node_id, title, gist, kind, summary, after_message) VALUES (?, ?, ?, ?, ?, ?)")
+    .run(nodeId, r.title, r.gist, r.kind, r.summary, messages.at(-1)!.id);
 }
 
-/** 空の見出しと要旨を埋める。ids を渡すと、そのノードを作り直す（元に戻せる） */
+/** 空の要旨を埋める。ids を渡すと、そのノードの見出しと要旨を会話も踏まえて作り直す（元に戻せる） */
 export async function writeLabels(db: Db, mapId: number, ids?: number[]): Promise<void> {
   const graph = graphOf(db, mapId);
   const s = P.structureOf(graph);
-  const targets = graph.nodes.filter((n) => (ids ? ids.includes(n.id) : !n.label || !n.gist));
+  const targets = graph.nodes.filter((n) => (ids ? ids.includes(n.id) : !n.gist));
   if (!targets.length) return;
   const describe = (id: number) => {
     const n = s.nodes.get(id)!;
-    const under = s.badges.has(id) ? chapterMembers(s, id) : [];
-    const inside = under.map((m) => `  - ${s.nodes.get(m)!.title}：${s.nodes.get(m)!.gist || s.nodes.get(m)!.body}`).join("\n");
-    return `#${id} ${n.title}\n${n.body}${inside ? `\n配下:\n${inside}` : ""}`;
+    const under = s.chapters.has(id) ? chapterMembers(s, id) : [];
+    const inside = under.map((m) => `  - ${s.nodes.get(m)!.title}：${s.nodes.get(m)!.gist}`).join("\n");
+    const talk = ids ? messagesOf(db, { nodeId: id }) : [];
+    return `#${id} ${n.title}\n${n.gist}${talk.length ? `\n会話:\n${P.transcript(talk)}` : ""}${inside ? `\n配下:\n${inside}` : ""}`;
   };
   const r = await askJson({
     system: P.LABELS, effort: "low",
-    prompt: `<nodes>\n${targets.map((n) => describe(n.id)).join("\n\n")}\n</nodes>\n\n上のすべてのノードに付けてください。`,
-  }, z.object({ nodes: z.array(z.object({ id: z.number().int(), label: z.string(), gist: z.string() })) }));
+    prompt: `${P.outline(graph, s)}\n\n<nodes>\n${targets.map((n) => describe(n.id)).join("\n\n")}\n</nodes>\n\n上のすべてのノードに付けてください。`,
+  }, z.object({ nodes: z.array(z.object({ id: z.number().int(), title: z.string(), gist: z.string() })) }));
   const known = new Set(targets.map((n) => n.id));
   const save = () => {
     // 待つ間に人が書いた分は上書きしない
-    const sql = ids ? "UPDATE nodes SET label = ?, gist = ? WHERE id = ?"
-      : "UPDATE nodes SET label = CASE label WHEN '' THEN ? ELSE label END, gist = CASE gist WHEN '' THEN ? ELSE gist END WHERE id = ?";
-    for (const n of r.nodes) if (known.has(n.id)) db.prepare(sql).run(n.label.trim(), n.gist.trim(), n.id);
+    for (const n of r.nodes) {
+      if (!known.has(n.id)) continue;
+      if (!ids) db.prepare("UPDATE nodes SET gist = ? WHERE id = ? AND gist = ''").run(n.gist.trim(), n.id);
+      else if (n.title.trim()) db.prepare("UPDATE nodes SET title = ?, gist = ? WHERE id = ?").run(n.title.trim(), n.gist.trim(), n.id);
+    }
     return { label: "見出しと要旨を作り直す", mapId };
   };
   if (ids) record(db, save);
@@ -150,7 +153,7 @@ export async function branch(db: Db, nodeId: number, instruction: string): Promi
   const r = await askJson({
     system: P.BRANCH, effort: "medium",
     prompt: `${P.nodeContext(graph, nodeId)}\n\n${messages.length ? `<conversation>\n${P.transcript(messages)}\n</conversation>\n\n` : ""}指示：${instruction || "このノードの続きとして、次に考えるべきことを出してください。"}`,
-  }, z.object({ nodes: z.array(z.object({ after: z.number().int(), relation: Relation, title: z.string(), label: z.string(), gist: z.string(), body: z.string(), kind: Kind })) }));
+  }, z.object({ nodes: z.array(z.object({ after: z.number().int(), relation: Relation, title: z.string(), gist: z.string(), kind: Kind })) }));
   const drafts = r.nodes.filter((n) => n.title.trim()).slice(0, 6);
   if (!drafts.length) throw new UserError("続きを作れませんでした。指示を変えて試してください");
   return record(db, () => {
@@ -176,8 +179,8 @@ export async function findGaps(db: Db, mapId: number, signal?: AbortSignal): Pro
   const rejected = db.prepare("SELECT from_id AS f, to_id AS t, title FROM gaps WHERE map_id = ? AND status = 'dismissed'").all(mapId) as { f: number; t: number; title: string }[];
   const r = await askJson({
     system: P.GAPS, effort: "medium", signal,
-    prompt: `${P.outline(graph, s)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.body}`).join("\n\n")}\n</nodes>\n\n<links>\n${links.map((e) => `${e.fromId} → ${e.toId}${e.label ? `（${e.label}）` : ""}`).join("\n")}\n</links>\n\n<rejected>\n${rejected.map((x) => `${x.f} → ${x.t}: ${x.title}`).join("\n")}\n</rejected>`,
-  }, z.object({ gaps: z.array(z.object({ from: z.number().int(), to: z.number().int(), title: z.string(), label: z.string(), gist: z.string(), body: z.string(), reason: z.string() })) }));
+    prompt: `${P.outline(graph, s)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>\n\n<links>\n${links.map((e) => `${e.fromId} → ${e.toId}${e.label ? `（${e.label}）` : ""}`).join("\n")}\n</links>\n\n<rejected>\n${rejected.map((x) => `${x.f} → ${x.t}: ${x.title}`).join("\n")}\n</rejected>`,
+  }, z.object({ gaps: z.array(z.object({ from: z.number().int(), to: z.number().int(), title: z.string(), gist: z.string(), reason: z.string() })) }));
   const open = new Set(links.map((e) => `${e.fromId}-${e.toId}`));
   let found = 0;
   db.transaction(() => {
@@ -185,8 +188,8 @@ export async function findGaps(db: Db, mapId: number, signal?: AbortSignal): Pro
     for (const g of r.gaps) {
       const key = `${g.from}-${g.to}`;
       if (!open.delete(key) || !now.edges.some((e) => e.fromId === g.from && e.toId === g.to)) continue;
-      db.prepare("INSERT INTO gaps (map_id, from_id, to_id, title, label, gist, body, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
-        .run(mapId, g.from, g.to, g.title, g.label, g.gist, g.body, g.reason);
+      db.prepare("INSERT INTO gaps (map_id, from_id, to_id, title, gist, reason) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(mapId, g.from, g.to, g.title, g.gist, g.reason);
       found++;
     }
   })();
@@ -196,7 +199,7 @@ export async function findGaps(db: Db, mapId: number, signal?: AbortSignal): Pro
 const Operation = z.object({
   op: z.enum(["addNode", "updateNode", "deleteNode", "reparent", "addMerge", "startChapter", "endChapter", "splitMap", "renameMap", "findGaps"]),
   ref: z.string().nullable(), node: z.string().nullable(), target: z.string().nullable(),
-  title: z.string().nullable(), body: z.string().nullable(), kind: Kind.nullable(), relation: Relation.nullable(),
+  title: z.string().nullable(), gist: z.string().nullable(), kind: Kind.nullable(), relation: Relation.nullable(),
 });
 
 /** 地図の変更の依頼に応える。AI が並べた操作を検証し、まとめて 1 回分として実行する。nodeId はノードのチャットで頼まれたとき */
@@ -204,7 +207,7 @@ async function editReply(db: Db, mapId: number, signal: AbortSignal, nodeId?: nu
   const graph = graphOf(db, mapId);
   const r = await askJson({
     system: nodeId ? P.NODE_EDIT : P.GLOBAL, effort: "medium", signal,
-    prompt: `${nodeId ? P.nodeContext(graph, nodeId) : P.outline(graph)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.body}`).join("\n\n")}\n</nodes>\n\n<conversation>\n${P.transcript(messagesOf(db, nodeId ? { nodeId } : { mapId }))}\n</conversation>\n\n最後の依頼に応えてください。`,
+    prompt: `${nodeId ? P.nodeContext(graph, nodeId) : P.outline(graph)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>\n\n<conversation>\n${P.transcript(messagesOf(db, nodeId ? { nodeId } : { mapId }))}\n</conversation>\n\n最後の依頼に応えてください。`,
   }, z.object({ reply: z.string(), operations: z.array(Operation) }));
 
   const edits = r.operations.filter((o) => o.op !== "findGaps");
@@ -241,12 +244,10 @@ function applyOperations(db: Db, mapId: number, ops: z.infer<typeof Operation>[]
     const relation = o.relation ?? "branch";
     let cmd: unknown;
     switch (o.op) {
-      case "addNode": cmd = { type: "addNode", mapId, parentId: optional(o.target), relation, title: o.title, body: o.body ?? "", kind: o.kind ?? "topic" }; break;
+      case "addNode": cmd = { type: "addNode", mapId, parentId: optional(o.target), relation, title: o.title, gist: o.gist ?? "", kind: o.kind ?? "topic" }; break;
       case "updateNode": {
         const { node: n } = locate(db, idOf(o.node));
-        const rewritten = (o.title !== null && o.title !== n.title) || (o.body !== null && o.body !== n.body);
-        // 内容が変わったら見出しと要旨は空にし、あとで作り直す
-        cmd = { type: "updateNode", id: n.id, title: o.title ?? n.title, body: o.body ?? n.body, kind: o.kind ?? n.kind, label: rewritten ? "" : n.label, gist: rewritten ? "" : n.gist };
+        cmd = { type: "updateNode", id: n.id, title: o.title ?? n.title, gist: o.gist ?? n.gist, kind: o.kind ?? n.kind };
         break;
       }
       case "deleteNode": cmd = { type: "deleteNode", id: idOf(o.node) }; break;

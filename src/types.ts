@@ -13,9 +13,7 @@ export interface GraphNode {
   title: string;
   /** 「転用」「未解決」など、見出しから分離した役割 */
   role: string | null;
-  label: string;
   gist: string;
-  body: string;
   kind: NodeKind;
   level: number;
   origin: Origin;
@@ -26,15 +24,15 @@ export interface GraphNode {
 export interface GraphEdge { id: number; fromId: number; toId: number; kind: EdgeKind; label: string }
 
 /** 章。頭のノードだけを持ち、配下は「次の章の頭に当たるまでの子孫」として決まる */
-export interface Chapter { id: number; headId: number; badge: string }
+export interface Chapter { id: number; headId: number }
 
 /** つながりの飛びを埋める橋渡しの候補 */
-export interface Gap { id: number; fromId: number; toId: number; title: string; label: string; gist: string; body: string; reason: string }
+export interface Gap { id: number; fromId: number; toId: number; title: string; gist: string; reason: string }
 
 export interface Graph { map: MapInfo; nodes: GraphNode[]; edges: GraphEdge[]; chapters: Chapter[]; gaps: Gap[] }
 
 export interface Message { id: number; role: "user" | "assistant"; text: string }
-export interface SplitProposal { id: number; title: string; gist: string; body: string }
+export interface SplitProposal { id: number; title: string; gist: string }
 export interface ChatState {
   messages: Message[];
   /** 返答を作っている途中なら、そこまでの文章 */

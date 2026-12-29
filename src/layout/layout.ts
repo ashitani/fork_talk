@@ -29,7 +29,7 @@ export interface EdgePath {
 }
 export interface Layout { nodes: Map<number, NodeBox>; edges: EdgePath[]; bounds: Rect }
 
-/** 番号・重なり表現・開閉ボタンのはみ出しが収まる、カード周囲の余白 */
+/** 重なり表現・開閉ボタンのはみ出しが収まる、カード周囲の余白 */
 export const MARGIN = 12;
 const EDGE_LABEL_H = 20;
 /** 一覧で、分岐を親より右へ下げる幅 */

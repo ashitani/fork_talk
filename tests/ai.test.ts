@@ -54,22 +54,26 @@ it("ノードのチャットでそのノードを消すと、報告は全体チ�
 });
 
 it("操作を戻してやり直しても、その間に増えた会話は消えない", async () => {
-  const { nodeId } = execute(db, { type: "addNode", mapId: 1, parentId: 2, relation: "branch", title: "枝", body: "", kind: "claim" });
+  const { nodeId } = execute(db, { type: "addNode", mapId: 1, parentId: 2, relation: "branch", title: "枝", gist: "", kind: "claim" });
   await say(nodeId!, "ここで話す");
   await ai.writeLabels(db, 1);
   travel(db, "undo");
   expect(graph().nodes).toHaveLength(17);
   travel(db, "redo");
   expect(ai.chatState(db, { nodeId: nodeId! }).messages).toHaveLength(2);
-  expect(graph().nodes.find((n) => n.id === nodeId)!.label).toBe(`見出し${nodeId}`);
+  expect(graph().nodes.find((n) => n.id === nodeId)).toMatchObject({ title: "枝", gist: `要旨${nodeId}` }); // 自分で付けた見出しは変えない
+  await ai.writeLabels(db, 1, [nodeId!]);
+  expect(graph().nodes.find((n) => n.id === nodeId)!.title).toBe(`見出し${nodeId}`);
+  travel(db, "undo");
+  expect(graph().nodes.find((n) => n.id === nodeId)!.title).toBe("枝");
 });
 
-it("切り分けを戻しても、後から付いた見出しは残る", async () => {
-  db.exec("UPDATE nodes SET label = '', gist = '' WHERE id = 10");
+it("切り分けを戻しても、後から付いた要旨は残る", async () => {
+  db.exec("UPDATE nodes SET gist = '' WHERE id = 10");
   const { mapId } = execute(db, { type: "splitMap", nodeId: 10, title: "暦" });
   await ai.writeLabels(db, mapId);
   travel(db, "undo");
-  expect(graph().nodes.find((x) => x.id === 10)!.label).toBe("見出し10");
+  expect(graph().nodes.find((x) => x.id === 10)!.gist).toBe("要旨10");
 });
 
 it("失敗したら発言は残り、答え直してもらえる", async () => {
@@ -110,7 +114,7 @@ it("AIの続きは AI 由来として、指定どおりにつながる", async (
   const r = await ai.branch(db, 15, "掘り下げて");
   const g = graph();
   const made = g.nodes.filter((n) => n.origin === "ai");
-  expect(made.map((n) => n.label)).toEqual(["AIの論点", "AIの問い"]);
+  expect(made.map((n) => n.title)).toEqual(["AIの論点", "AIの問い"]);
   expect(g.edges.slice(-2).map((e) => [e.fromId, e.toId, e.kind])).toEqual([[15, r.nodeId, "branch"], [r.nodeId, made[1].id, "flow"]]);
 });
 
@@ -138,18 +142,21 @@ it("書き出して読み込むと同じ中身の新しいマップになる。M
   const data = exportMap(db, 1);
   const { mapId } = importMap(db, JSON.parse(JSON.stringify(data)));
   const again = exportMap(db, mapId);
-  const strip = (d: typeof data) => [d.title, d.nodes.map(({ id: _, ...n }) => n), d.edges.map((e) => [e.kind, e.label]), d.chapters.map((c) => c.badge), d.messages.map((m) => m.text)];
+  const strip = (d: typeof data) => [d.title, d.nodes.map(({ id: _, ...n }) => n), d.edges.map((e) => [e.kind, e.label]), d.chapters.length, d.messages.map((m) => m.text)];
   expect(strip(again)).toEqual(strip(data));
+  // 一本化する前に書き出したファイルも読める
+  const old = importMap(db, { ...data, nodes: data.nodes.map((n) => ({ ...n, title: `長い${n.title}`, label: n.title, body: "本文" })), chapters: data.chapters.map((c) => ({ ...c, badge: "①" })) });
+  expect(strip(exportMap(db, old.mapId))).toEqual(strip(data));
   const muse = importMap(db, sample());
   expect(getGraph(db, muse.mapId)!.nodes).toHaveLength(17);
   expect(() => importMap(db, { hello: 1 })).toThrow("読み込めない形式");
   expect(() => importMap(db, { ...data, edges: [{ fromId: 1, toId: 999, kind: "flow", label: "" }] })).toThrow("存在しないノード");
 });
 
-it("AIに渡す文脈は、選んだノードが全文、離れたノードは見出しだけ", () => {
+it("AIに渡す文脈は、選んだノードは要旨まで、離れたノードは見出しだけ", () => {
   const g = graph();
   const c = nodeContext(g, 13);
-  expect(c).toContain(g.nodes.find((n) => n.id === 13)!.body);
-  expect(c).not.toContain(g.nodes.find((n) => n.id === 12)!.body);
+  expect(c).toContain(g.nodes.find((n) => n.id === 13)!.gist);
+  expect(c).not.toContain(g.nodes.find((n) => n.id === 12)!.gist);
   expect(outline(g).match(/^ *#\d+/gm)).toHaveLength(17);
 });

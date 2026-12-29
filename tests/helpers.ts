@@ -20,7 +20,7 @@ export function fakeSizes(s: Structure, edges: GraphEdge[], widths: Widths = { c
     cards: new Map([...s.nodes.values()].map((n) => {
       const w = widths.card;
       const per = w / 18;
-      return [n.id, { w, h: 56 + 26 * lines(n.label, per) }];
+      return [n.id, { w, h: 56 + 26 * lines(n.title, per) }];
     })),
     edgeLabels: new Map(edges.map((e) => [e.id, e.label ? 14 + 12 * e.label.length : 0])),
     gap: widths.gap,

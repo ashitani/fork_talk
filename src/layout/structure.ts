@@ -29,8 +29,8 @@ export interface Structure {
   rootOf: Map<number, number>;
   /** 根の順の木 */
   trees: Record<Direction, Tree[]>;
-  /** 章の頭 → 番号 */
-  badges: Map<number, string>;
+  /** 章の頭 */
+  chapters: Set<number>;
   /** 抽象度の段階。0 = 章の頭 / 1 = 本流 / 2 = 枝 */
   tier: Map<number, number>;
   neighbors: Map<number, number[]>;
@@ -82,9 +82,9 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters:
     depth.set(n, best === null ? 1 : depth.get(best)! + 1);
   }
 
-  const badges = new Map(chapters.filter((c) => byId.has(c.headId)).map((c) => [c.headId, c.badge]));
-  const heads = new Set<number>([...badges.keys(), ...roots]);
-  if (badges.size === 0) for (const r of roots) for (let n: number | null = r; n !== null; n = next.get(n)!) heads.add(n);
+  const marked = new Set(chapters.map((c) => c.headId).filter((id) => byId.has(id)));
+  const heads = new Set<number>([...marked, ...roots]);
+  if (marked.size === 0) for (const r of roots) for (let n: number | null = r; n !== null; n = next.get(n)!) heads.add(n);
 
   const rootOf = new Map<number, number>();
   for (const n of order) rootOf.set(n, rootOf.get(parent.get(n) ?? n) ?? n);
@@ -103,7 +103,7 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters:
     tier.set(n, Math.min(2, main === n ? Math.max(1, above) : main === null ? above + 1 : Math.max(1, above) + 1));
   }
 
-  return { nodes: byId, parent, children, next, treeEdge, extraEdges, roots, rootOf, trees, badges, tier, neighbors };
+  return { nodes: byId, parent, children, next, treeEdge, extraEdges, roots, rootOf, trees, chapters: marked, tier, neighbors };
 }
 
 /** 章の配下。次の章の頭に当たるまでの子孫（頭は含まない） */
@@ -112,7 +112,7 @@ export function chapterMembers(s: Structure, head: number): number[] {
   const stack = [...s.children.get(head)!];
   while (stack.length) {
     const n = stack.shift()!;
-    if (s.badges.has(n)) continue;
+    if (s.chapters.has(n)) continue;
     out.push(n);
     stack.push(...s.children.get(n)!);
   }

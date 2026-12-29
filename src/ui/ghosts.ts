@@ -13,7 +13,7 @@ export function withGhosts(graph: Graph): Graph {
     if (i < 0) continue;
     const e = edges[i];
     nodes.push({
-      id: -g.id, mapId: graph.map.id, title: g.title, role: null, label: g.label, gist: g.gist, body: g.body,
+      id: -g.id, mapId: graph.map.id, title: g.title, role: null, gist: g.gist,
       kind: "claim", level: 1, origin: "bridge", talks: 0,
     });
     edges[i] = { ...e, toId: -g.id, label: "" };

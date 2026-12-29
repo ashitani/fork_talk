@@ -15,8 +15,6 @@ export interface MapStatus { tier: Tier | null; visible: number }
 const EDGE_MARGIN = 32;
 const SCALE_MIN = 0.15;
 const SCALE_MAX = 2;
-const CIRCLED = /^[①-⑳]$/;
-const badgeText = (b: string) => (CIRCLED.test(b) ? String(b.charCodeAt(0) - 0x2460 + 1) : b);
 
 interface Sim {
   /** いまの構造での配置。畳んだり開いたりした直後は、from から t = 1 まで掛けて移る */
@@ -378,8 +376,7 @@ export function MapView({ graph, direction, selected, linking, onStatus, onSelec
             const kids = full.children.get(b.id)!;
             const seen = shownKids(b.id).length;
             const more = seen < kids.length;
-            const name = node.label || node.title;
-            const badge = full.badges.get(b.id);
+            const name = node.title;
             return (
               <div key={b.id} className={`node ${node.kind} ${node.origin} ${b.id < 0 ? "ghost" : ""}`} data-node={b.id}
                 style={{ left: b.x, top: b.y, width: b.w, height: b.h, opacity: b.opacity }}>
@@ -390,7 +387,6 @@ export function MapView({ graph, direction, selected, linking, onStatus, onSelec
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dragged.current = false; pick(b.id); } }}>
                   <Face node={node} />
                 </div>
-                {badge && <span className="badge">{badgeText(badge)}</span>}
                 {(more || kids.length > 1) && (
                   <div className={`fold ${direction === "horizontal" ? "stacked" : ""}`} style={{ left: b.port.x - b.x, top: b.port.y - b.y }}>
                     {more && <button aria-label={`「${name}」を開く`} title="1段開く" onClick={() => { if (!dragged.current) openNode(b.id); }}>＋</button>}

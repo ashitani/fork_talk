@@ -57,14 +57,14 @@ export function run(db: Db, cmd: Command): Result {
     case "addNode": {
       graphOf(db, cmd.mapId);
       if (cmd.parentId !== null && locate(db, cmd.parentId).graph.map.id !== cmd.mapId) throw new UserError("親ノードが別のマップにあります");
-      const id = Number(db.prepare("INSERT INTO nodes (map_id, title, body, kind, level, origin) VALUES (?, ?, ?, ?, 2, 'manual')")
-        .run(cmd.mapId, cmd.title, cmd.body, cmd.kind).lastInsertRowid);
+      const id = Number(db.prepare("INSERT INTO nodes (map_id, title, gist, kind, level, origin) VALUES (?, ?, ?, ?, 2, 'manual')")
+        .run(cmd.mapId, cmd.title, cmd.gist, cmd.kind).lastInsertRowid);
       if (cmd.parentId !== null) db.prepare("INSERT INTO edges (from_id, to_id, kind) VALUES (?, ?, ?)").run(cmd.parentId, id, cmd.relation);
       return { label: `${quote(cmd.title)}を追加`, mapId: cmd.mapId, nodeId: id };
     }
     case "updateNode": {
       const { graph } = locate(db, cmd.id);
-      db.prepare("UPDATE nodes SET title = @title, label = @label, gist = @gist, body = @body, kind = @kind WHERE id = @id").run(cmd);
+      db.prepare("UPDATE nodes SET title = @title, gist = @gist, kind = @kind WHERE id = @id").run(cmd);
       return { label: `${quote(cmd.title)}を編集`, mapId: graph.map.id, nodeId: cmd.id };
     }
     case "deleteNode": {
@@ -108,12 +108,8 @@ export function run(db: Db, cmd: Command): Result {
     case "setChapter": {
       const { graph, node } = locate(db, cmd.nodeId);
       const has = graph.chapters.some((c) => c.headId === cmd.nodeId);
-      if (cmd.on && !has) {
-        const used = new Set(graph.chapters.map((c) => c.badge));
-        const badge = Array.from({ length: 20 }, (_, i) => String.fromCharCode(0x2460 + i)).find((b) => !used.has(b));
-        if (!badge) throw new UserError("章は20個までです");
-        db.prepare("INSERT INTO chapters (head_id, badge) VALUES (?, ?)").run(cmd.nodeId, badge);
-      } else if (!cmd.on) db.prepare("DELETE FROM chapters WHERE head_id = ?").run(cmd.nodeId);
+      if (cmd.on && !has) db.prepare("INSERT INTO chapters (head_id) VALUES (?)").run(cmd.nodeId);
+      else if (!cmd.on) db.prepare("DELETE FROM chapters WHERE head_id = ?").run(cmd.nodeId);
       return { label: `${quote(node.title)}${cmd.on ? "を章にする" : "の章を解除"}`, mapId: graph.map.id, nodeId: null };
     }
     case "createMap": {
@@ -196,11 +192,11 @@ export function run(db: Db, cmd: Command): Result {
   }
 }
 
-export interface Draft { title: string; label: string; gist: string; body: string; kind: NodeKind }
+export interface Draft { title: string; gist: string; kind: NodeKind }
 
 export function insertDraft(db: Db, mapId: number, d: Draft, origin: Origin): number {
-  return Number(db.prepare("INSERT INTO nodes (map_id, title, label, gist, body, kind, level, origin) VALUES (?, ?, ?, ?, ?, ?, 2, ?)")
-    .run(mapId, d.title, d.label, d.gist, d.body, d.kind, origin).lastInsertRowid);
+  return Number(db.prepare("INSERT INTO nodes (map_id, title, gist, kind, level, origin) VALUES (?, ?, ?, ?, 2, ?)")
+    .run(mapId, d.title.trim(), d.gist.trim(), d.kind, origin).lastInsertRowid);
 }
 
 function pendingGap(db: Db, id: number) {

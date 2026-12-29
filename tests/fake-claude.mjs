@@ -9,8 +9,8 @@ const out = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const said = [...prompt.matchAll(/<person>\n([\s\S]*?)\n<\/person>/g)].map((m) => m[1]);
 const last = said.at(-1) ?? "";
-const op = (o) => ({ ref: null, node: null, target: null, title: null, body: null, kind: null, relation: null, ...o });
-const words = { title: "題", label: "短い題", gist: "要旨の文です。", body: "本文です。" };
+const op = (o) => ({ ref: null, node: null, target: null, title: null, gist: null, kind: null, relation: null, ...o });
+const words = { title: "題", gist: "要旨の文です。" };
 
 if (last.includes("失敗して")) {
   out({ type: "result", is_error: true, result: "利用枠の上限に達しました" });
@@ -26,16 +26,16 @@ if (arg("--output-format") === "stream-json") {
 }
 function delta(t) { out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } }); }
 function json() {
-  if (system.includes("短い見出し label と要旨 gist を付けます")) {
-    return { nodes: [...prompt.matchAll(/^#(\d+) /gm)].map((m) => ({ id: Number(m[1]), label: `見出し${m[1]}`, gist: `要旨${m[1]}` })) };
+  if (system.includes("見出し title と要旨 gist を付けます")) {
+    return { nodes: [...prompt.split("<nodes>")[1].matchAll(/^#(\d+) /gm)].map((m) => ({ id: Number(m[1]), title: `見出し${m[1]}`, gist: `要旨${m[1]}` })) };
   }
-  if (system.includes("切り分けるべきか")) return { split: true, ...words, title: "育った論点", label: "育った論点", kind: "topic", summary: "まとめです。" };
+  if (system.includes("切り分けるべきか")) return { split: true, ...words, title: "育った論点", kind: "topic", summary: "まとめです。" };
   if (system.includes("続きのノードを作ります")) {
-    return { nodes: [{ after: -1, relation: "branch", ...words, label: "AIの論点", kind: "claim" }, { after: 0, relation: "flow", ...words, label: "AIの問い", kind: "question" }] };
+    return { nodes: [{ after: -1, relation: "branch", ...words, title: "AIの論点", kind: "claim" }, { after: 0, relation: "flow", ...words, title: "AIの問い", kind: "question" }] };
   }
   if (system.includes("橋渡しのノードを提案")) {
     const gap = { ...words, reason: "理由が抜けている。" };
-    return { gaps: [{ from: 10, to: 11, ...gap, label: "橋渡し甲" }, { from: 6, to: 7, ...gap, label: "橋渡し乙" }, { from: 1, to: 11, ...gap, label: "存在しない線" }] };
+    return { gaps: [{ from: 10, to: 11, ...gap, title: "橋渡し甲" }, { from: 6, to: 7, ...gap, title: "橋渡し乙" }, { from: 1, to: 11, ...gap, title: "存在しない線" }] };
   }
   if (last.includes("隙間")) return { reply: "探しました。", operations: [op({ op: "findGaps" })] };
   if (last.includes("壊れた")) return { reply: "消します。", operations: [op({ op: "deleteNode", node: "2" }), op({ op: "deleteNode", node: "999" })] };

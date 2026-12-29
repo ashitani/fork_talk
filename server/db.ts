@@ -114,6 +114,24 @@ const MIGRATIONS = [
   DELETE FROM changes WHERE before = after;
   DELETE FROM ops WHERE id NOT IN (SELECT op_id FROM changes);
   `,
+  // 見出し・短い見出し・要旨・本文の4つを、見出し（短い方）と要旨だけにする。章の番号もなくす。
+  // 使わなくなる元の文章は old_texts に残す。履歴も同じ形に直し、変化のなくなった分は消す
+  `
+  CREATE TABLE old_texts (tbl TEXT NOT NULL, row_id INTEGER NOT NULL, title TEXT NOT NULL, label TEXT NOT NULL, gist TEXT NOT NULL, body TEXT NOT NULL);
+  ${["nodes", "splits", "gaps"].map((t) => `
+  INSERT INTO old_texts SELECT '${t}', id, title, label, gist, body FROM ${t};
+  UPDATE ${t} SET title = CASE label WHEN '' THEN title ELSE label END, gist = CASE gist WHEN '' THEN body ELSE gist END;
+  ALTER TABLE ${t} DROP COLUMN label;
+  ALTER TABLE ${t} DROP COLUMN body;`).join("")}
+  ALTER TABLE chapters DROP COLUMN badge;
+  UPDATE changes SET ${["before", "after"].map((c) => `${c} = json_remove(json_set(${c},
+      '$.title', coalesce(nullif(json_extract(${c}, '$.label'), ''), json_extract(${c}, '$.title')),
+      '$.gist', coalesce(nullif(json_extract(${c}, '$.gist'), ''), json_extract(${c}, '$.body'), '')), '$.label', '$.body')`).join(", ")}
+    WHERE tbl IN ('nodes', 'splits', 'gaps');
+  UPDATE changes SET before = json_remove(before, '$.badge'), after = json_remove(after, '$.badge') WHERE tbl = 'chapters';
+  DELETE FROM changes WHERE before = after;
+  DELETE FROM ops WHERE id NOT IN (SELECT op_id FROM changes);
+  `,
 ];
 
 export function openDb(path: string): Db {
@@ -148,7 +166,7 @@ export function getGraph(db: Db, mapId: number): Graph | null {
   const map = listMaps(db).find((m) => m.id === mapId);
   if (!map) return null;
   const nodes = db.prepare(
-    `SELECT id, map_id AS mapId, title, role, label, gist, body, kind, level, origin,
+    `SELECT id, map_id AS mapId, title, role, gist, kind, level, origin,
        (SELECT count(*) FROM messages m WHERE m.node_id = nodes.id AND m.role = 'user') AS talks
      FROM nodes WHERE map_id = ? ORDER BY id`,
   ).all(mapId) as GraphNode[];
@@ -158,11 +176,11 @@ export function getGraph(db: Db, mapId: number): Graph | null {
      WHERE a.map_id = ? AND b.map_id = a.map_id ORDER BY e.id`,
   ).all(mapId) as GraphEdge[];
   const chapters = db.prepare(
-    `SELECT c.id, c.head_id AS headId, c.badge FROM chapters c JOIN nodes n ON n.id = c.head_id WHERE n.map_id = ? ORDER BY c.id`,
+    `SELECT c.id, c.head_id AS headId FROM chapters c JOIN nodes n ON n.id = c.head_id WHERE n.map_id = ? ORDER BY c.id`,
   ).all(mapId) as Chapter[];
   // 間の線がなくなった候補は出さない
   const gaps = db.prepare(
-    `SELECT g.id, g.from_id AS fromId, g.to_id AS toId, g.title, g.label, g.gist, g.body, g.reason FROM gaps g
+    `SELECT g.id, g.from_id AS fromId, g.to_id AS toId, g.title, g.gist, g.reason FROM gaps g
      WHERE g.map_id = ? AND g.status = 'pending'
        AND EXISTS (SELECT 1 FROM edges e WHERE e.from_id = g.from_id AND e.to_id = g.to_id AND e.kind <> 'merge') ORDER BY g.id`,
   ).all(mapId) as Gap[];
