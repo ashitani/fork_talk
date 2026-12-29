@@ -84,25 +84,7 @@ export function App() {
     }
   }, [apply]);
 
-  const fillLabels = useCallback(async (snapshot: Snapshot | null) => {
-    if (!snapshot?.graph.nodes.some((n) => !n.gist)) return;
-    const label = "要旨を付けています";
-    setBusy((b) => [...b, label]);
-    try {
-      await api.labels(snapshot.graph.map.id);
-      await refresh();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy((b) => b.filter((x) => x !== label));
-    }
-  }, [refresh]);
-
-  const run = useCallback((c: Command) => {
-    const request = api.run(c);
-    if (c.type === "addNode" || c.type === "updateNode" || c.type === "createMap") void request.then(fillLabels, () => {});
-    return apply(request);
-  }, [apply, fillLabels]);
+  const run = useCallback((c: Command) => apply(api.run(c)), [apply]);
 
   useEffect(() => {
     void apply(api.load(hashMap()));
@@ -172,10 +154,6 @@ export function App() {
     setNotice(found.length ? `補完の候補を${found.length}件、地図に出しました` : "埋めるべき隙間は見つかりませんでした");
     if (found.length) { setSelected(-found[0].id); setTab("node"); setSheet(true); reveal.current = -found[0].id; setState((s) => s && { ...s }); }
   };
-  const chatDone = () => {
-    if (tab === "node") void refresh();
-    else void api.load(graph.map.id).then(async (next) => { await refresh(); await fillLabels(next); }, () => {});
-  };
   const upload = async (file: File | undefined) => {
     if (!file) return;
     let data: unknown;
@@ -231,8 +209,8 @@ export function App() {
           : <div className="empty"><p>このマップにはまだノードがありません。</p><button className="primary" onClick={() => setAsk({ type: "add", parentId: null, relation: "branch" })}>最初のノードを追加</button></div>}
         <Panel {...{ graph, maps, selected, tab, busy, run, develop }} open={sheet} ask={setAsk} link={() => { setLinking(true); setSheet(false); }}
           onTab={(t) => { setTab(t); setSheet(true); }} onClose={() => setSheet(false)} onSelect={select}
-          relabel={(id) => void work("見出しと要旨を作り直しています", () => api.labels(graph.map.id, id))}
-          approveGap={(g, d) => void approveGap(g, d)} onChat={chatDone} />
+          summarize={(id, title) => void work("要旨をまとめています", () => api.summarize(id, title))}
+          approveGap={(g, d) => void approveGap(g, d)} onChat={() => void refresh()} />
         {(busy.length > 0 || notice) && <p className="toast" role="status">{busy.length ? <span className="dots">{busy.at(-1)}</span> : notice}</p>}
       </main>
       {ask && <AskDialog ask={ask} state={state} run={run} close={() => setAsk(null)}
@@ -251,7 +229,7 @@ function AskDialog({ ask, state, run, branch, close }: { branch: (nodeId: number
         <Dialog title={ask.parentId === null ? "独立したノードを追加" : ask.relation === "flow" ? "続きを追加" : "分岐を追加"} submit="追加" onClose={close}
           onSubmit={(f) => run({ type: "addNode", mapId: map.id, parentId: ask.parentId, relation: ask.relation, title: text(f, "title"), gist: text(f, "gist"), kind: text(f, "kind") as NodeKind })}>
           <label>見出し<input name="title" required maxLength={200} autoFocus /></label>
-          <label>要旨 <small>空ならAIが付けます</small><textarea name="gist" rows={3} /></label>
+          <label>要旨 <small>空のままでもかまいません</small><textarea name="gist" rows={3} /></label>
           <KindSelect value="claim" />
         </Dialog>
       );

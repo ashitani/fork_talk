@@ -18,7 +18,7 @@ interface Props {
   graph: Graph; maps: MapInfo[]; selected: number | null; tab: Tab; open: boolean; busy: string[];
   onTab: (t: Tab) => void; onClose: () => void; onSelect: (id: number) => void;
   run: (c: Command) => Promise<boolean>; ask: (a: Ask) => void; link: () => void;
-  develop: (nodeId: number) => void; relabel: (nodeId: number) => void; approveGap: (g: Gap, develop: boolean) => void;
+  develop: (nodeId: number) => void; summarize: (nodeId: number, title: boolean) => void; approveGap: (g: Gap, develop: boolean) => void;
   onChat: () => void;
 }
 
@@ -91,7 +91,7 @@ function GapPane({ graph, gap, run, approveGap, busy }: Props & { gap: Gap }) {
   );
 }
 
-function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, onChat }: Props & { node: GraphNode }) {
+function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy, onChat }: Props & { node: GraphNode }) {
   const [editing, setEditing] = useState(false);
   const chapter = graph.chapters.some((c) => c.headId === node.id);
   const merges = graph.edges.filter((e) => e.kind === "merge" && (e.fromId === node.id || e.toId === node.id));
@@ -107,7 +107,7 @@ function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, o
         if (await run({ type: "updateNode", id: node.id, title: text("title"), gist: text("gist"), kind: text("kind") as NodeKind })) setEditing(false);
       }}>
         <label>見出し<textarea name="title" rows={2} required maxLength={200} defaultValue={node.title} autoFocus /></label>
-        <label>要旨 <small>空ならAIが付けます</small><textarea name="gist" rows={6} maxLength={20000} defaultValue={node.gist} /></label>
+        <label>要旨<textarea name="gist" rows={6} maxLength={20000} defaultValue={node.gist} /></label>
         <KindSelect value={node.kind} />
         <div className="actions">
           <button type="button" onClick={() => setEditing(false)}>やめる</button>
@@ -118,6 +118,8 @@ function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, o
   }
   const icon = (paths: ReactNode) => <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">{paths}</svg>;
   const waiting = busy.length > 0;
+  /** 要旨にまとめる中身があるか。真っすぐ続くノードは次の話なので数えない */
+  const material = node.talks > 0 || chapter || graph.edges.some((e) => e.fromId === node.id && e.kind === "branch");
   return (
     <Chat target={{ nodeId: node.id }} onDone={onChat} placeholder="このノードについて話す"
       empty="このノードの話題について、AIと会話できます。「今の話を2つの枝にして」のように、地図の変更も頼めます。"
@@ -132,7 +134,7 @@ function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, o
             <Menu name="その他の操作" icon={icon(<><path d="M10.3 5.3L10.5 2.5L13.5 2.5L13.7 5.3L15.5 6.1L17.6 4.2L19.8 6.4L17.9 8.5L18.7 10.3L21.5 10.5L21.5 13.5L18.7 13.7L17.9 15.5L19.8 17.6L17.6 19.8L15.5 17.9L13.7 18.7L13.5 21.5L10.5 21.5L10.3 18.7L8.5 17.9L6.4 19.8L4.2 17.6L6.1 15.5L5.3 13.7L2.5 13.5L2.5 10.5L5.3 10.3L6.1 8.5L4.2 6.4L6.4 4.2L8.5 6.1Z" /><circle cx="12" cy="12" r="3" /></>)}>
               <button disabled={waiting} onClick={() => ask({ type: "branch", node })}>AIで続きを作る</button>
               {node.origin === "bridge" && <button disabled={waiting} onClick={() => develop(node.id)}>この隙間を掘り下げる</button>}
-              <button disabled={waiting} onClick={() => relabel(node.id)}>見出しと要旨を作り直す</button>
+              <button disabled={waiting || !material} onClick={() => summarize(node.id, true)}>見出しと要旨を作り直す</button>
               <hr />
               <button onClick={() => ask({ type: "add", parentId: node.id, relation: "flow" })}>続きを追加</button>
               <button onClick={() => ask({ type: "add", parentId: node.id, relation: "branch" })}>分岐を追加</button>
@@ -155,7 +157,13 @@ function NodePane({ graph, maps, node, run, ask, link, develop, relabel, busy, o
               <button className="danger-text" onClick={() => ask({ type: "deleteNode", node })}>このノードを削除</button>
             </Menu>
           </div>
-          {node.gist && <p className="gist">{node.gist}</p>}
+          <p className={`gist ${node.gist ? "" : "none"}`}>
+            {node.gist || "要旨はまだありません"}
+            <button className="refresh" aria-label="要旨を更新" disabled={waiting || !material} onClick={() => summarize(node.id, false)}
+              title={material ? "会話と、ここから分かれたノードの内容をまとめ直します" : "ここで会話するか、分岐を作ると、まとめられます"}>
+              {icon(<path d="M20 5v5h-5M4 19v-5h5M19 10a7.5 7.5 0 0 0-13.5-2.5M5 14a7.5 7.5 0 0 0 13.5 2.5" />)}
+            </button>
+          </p>
         </div>
       )} />
   );

@@ -25,20 +25,19 @@ export const problems = (page: Page) => page.evaluate(() => {
     const [x, y] = [f.x + f.width / 2, f.y + f.height / 2];
     if (f.width > c.width / 2 || Math.min(Math.abs(x - c.right), Math.abs(y - c.bottom)) > 1) out.push(`ボタンの位置: ${fold.parentElement!.textContent}`);
   }
-  // タグと吹き出しは、カードの中で重ならない
-  for (const tags of document.querySelectorAll<HTMLElement>(".world .tags")) {
-    const card = tags.closest(".card")!.getBoundingClientRect();
-    const rs = [...tags.children].map((el) => el.getBoundingClientRect());
-    const talks = tags.querySelector(".talks")?.getBoundingClientRect();
-    if (talks && (Math.abs(talks.right - card.right) > 14 || Math.abs(talks.bottom - card.bottom) > 14)) out.push(`吹き出しが右下にない: ${tags.textContent}`);
-    if (rs.some((r) => r.right > card.right || r.bottom > card.bottom)) out.push(`はみ出し: ${tags.textContent}`);
-  }
-  for (const inner of document.querySelectorAll<HTMLElement>(".world .inner")) {
-    const box = inner.getBoundingClientRect();
-    for (const t of inner.querySelectorAll<HTMLElement>("h2, p")) {
-      const r = t.getBoundingClientRect();
-      if (r.bottom > box.bottom + 1 || r.right > box.right + 1) out.push(`はみ出し: ${t.textContent!.slice(0, 12)}`);
-    }
+  // 見出しと吹き出しはカードに収まり、吹き出しは見出しの最後の行の右端にある
+  for (const card of document.querySelectorAll<HTMLElement>(".world .card")) {
+    const box = card.getBoundingClientRect();
+    const h = card.querySelector("h2")!;
+    const r = h.getBoundingClientRect();
+    if (r.bottom > box.bottom + 1 || r.right > box.right + 1) out.push(`はみ出し: ${h.textContent}`);
+    const talks = card.querySelector(".talks")?.getBoundingClientRect();
+    if (!talks) continue;
+    const text = document.createRange();
+    text.setStart(h.firstChild!, h.firstChild!.textContent!.length - 1);
+    text.setEnd(h.firstChild!, h.firstChild!.textContent!.length);
+    const end = text.getBoundingClientRect();
+    if (talks.top > end.bottom || talks.bottom < end.top || talks.left < end.right || Math.abs(talks.right - box.right) > 18) out.push(`吹き出しの位置: ${h.textContent}`);
   }
   return out;
 });

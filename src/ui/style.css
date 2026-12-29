@@ -53,25 +53,23 @@ marker path { fill: none; stroke: var(--edge); stroke-width: 2; }
 .edge-label { position: absolute; width: max-content; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 12px; line-height: 20px; white-space: nowrap; color: var(--soft); background: var(--bg); }
 
 .node { position: absolute; }
-.card { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; gap: 6px; padding: 10px; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.card { position: relative; width: 100%; height: 100%; display: flex; align-items: center; gap: 8px; padding: 14px 16px; overflow: hidden; background: var(--card); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
 .card.focused { border-color: var(--main); box-shadow: 0 0 0 1px var(--main); }
 .node.bridge .card { border: 1.5px dashed var(--bridge); }
 .node.bridge .card.focused { box-shadow: 0 0 0 1px var(--bridge); }
 /* 補完の候補。まだ地図の一部ではないので薄く見せる */
 .node.ghost .card { background: color-mix(in srgb, var(--card) 45%, transparent); border-style: dashed; }
-.node.ghost .inner { background: none; }
 .node.ghost h2 { color: var(--soft); }
 .sheet { position: absolute; inset: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
-.inner { flex: 1; min-height: 0; overflow: hidden; padding: 8px 10px; line-break: strict; overflow-wrap: anywhere; text-wrap: pretty; background: var(--inner); border-radius: 6px; }
-.inner h2 { font-size: 18px; line-height: 1.4; font-weight: 600; word-break: auto-phrase; }
+.card h2 { flex: 1; min-width: 0; font-size: 18px; line-height: 1.4; font-weight: 600; line-break: strict; overflow-wrap: anywhere; text-wrap: pretty; word-break: auto-phrase; }
 .gist { font-size: 15px; line-height: 1.7; color: var(--soft); padding-left: 10px; border-left: 3px solid var(--line); }
 .tags { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
 .tag { font-size: 12px; line-height: 18px; padding: 0 7px; border-radius: 9px; color: var(--soft); border: 1px solid var(--line); white-space: nowrap; }
 .tag.question { color: var(--question); }
 .tag.decision { color: var(--main); }
 .tag.bridge { color: var(--bridge); border-color: currentColor; }
-/* 会話の量。カードの右下に置く。タグと見分けがつくよう、枠線ではなく淡い色を付けた吹き出しにする */
-.talks { position: relative; min-width: 24px; height: 18px; margin-left: 2px; padding: 0 7px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; color: var(--talk); background: var(--talk-bg); }
+/* 会話の量。見出しの最後の行の右端に置く吹き出し */
+.talks { position: relative; flex: none; align-self: flex-end; margin-bottom: 3px; min-width: 22px; padding: 0 7px; border-radius: 6px; font-size: 12px; font-weight: 600; line-height: 19px; text-align: center; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--talk); background: var(--talk-bg); }
 .talks::after { content: ""; position: absolute; right: 6px; top: 100%; border: solid transparent; border-width: 0 0 5px 5px; border-top: 5px solid var(--talk-bg); border-bottom: 0; }
 /* 開閉のボタン。子への線が出る所に重ねる */
 .fold { position: absolute; display: flex; gap: 4px; transform: translate(-50%, -50%); }
@@ -106,6 +104,10 @@ button.danger { background: var(--danger) !important; border-color: var(--danger
 .about .name h2 { display: inline; margin-right: 8px; }
 .about .name .tags { display: inline-flex; vertical-align: 2px; }
 .about .gist { max-height: 24vh; overflow-y: auto; white-space: pre-wrap; line-break: strict; overflow-wrap: anywhere; }
+.about .gist.none { color: color-mix(in srgb, var(--soft) 75%, transparent); }
+.about .refresh { display: inline-grid; place-items: center; width: 26px; height: 24px; margin-left: 4px; padding: 0; vertical-align: -5px; color: var(--soft); background: none; border: 0; border-radius: 6px; }
+.about .refresh:not(:disabled):hover { color: var(--ink); background: var(--inner); }
+.refresh .icon { width: 16px; height: 16px; }
 .about :is(.edit-button, summary) { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; color: var(--soft); background: none; border: 0; border-radius: 6px; }
 .about :is(.edit-button, summary):hover, .about details[open] summary { color: var(--ink); background: var(--inner); }
 .about .menu-items { left: auto; right: 0; width: max-content; max-width: 280px; max-height: 65vh; overflow-y: auto; }

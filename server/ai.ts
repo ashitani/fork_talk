@@ -4,7 +4,7 @@ import { Command } from "../src/commands.ts";
 import type { ChatState, Graph, Message, SplitProposal } from "../src/types.ts";
 import { askJson, askText } from "./claude.ts";
 import { getGraph, type Db } from "./db.ts";
-import { insertDraft, locate, run, UserError, type Result } from "./execute.ts";
+import { insertDraft, locate, quote, run, subtree, UserError, type Result } from "./execute.ts";
 import { record } from "./history.ts";
 import * as P from "./prompts.ts";
 
@@ -115,35 +115,33 @@ export async function considerSplit(db: Db, nodeId: number): Promise<void> {
     .run(nodeId, r.title, r.gist, r.kind, r.summary, messages.at(-1)!.id);
 }
 
-/** 空の要旨を埋める。ids を渡すと、そのノードの見出しと要旨を会話も踏まえて作り直す（元に戻せる） */
-export async function writeLabels(db: Db, mapId: number, ids?: number[]): Promise<void> {
-  const graph = graphOf(db, mapId);
-  const s = P.structureOf(graph);
-  const targets = graph.nodes.filter((n) => (ids ? ids.includes(n.id) : !n.gist));
-  if (!targets.length) return;
+/** 会話と、枝分かれした先の内容から、要旨を書き直す（元に戻せる）。title が true なら見出しも */
+export async function summarize(db: Db, nodeId: number, title: boolean): Promise<Result> {
+  const { graph, node, structure: s } = locate(db, nodeId);
+  const talk = messagesOf(db, { nodeId });
+  // 真っすぐ続くノードは次の話なので含めない。章の頭だけは、章の全体をまとめる
+  const branches = s.children.get(nodeId)!.filter((c) => s.treeEdge.get(c)!.kind === "branch");
+  const under = s.chapters.has(nodeId) ? chapterMembers(s, nodeId) : branches.flatMap((c) => subtree(s, c));
+  if (!talk.length && !under.length) throw new UserError("まとめる会話も、分かれたノードもまだありません");
   const describe = (id: number) => {
     const n = s.nodes.get(id)!;
-    const under = s.chapters.has(id) ? chapterMembers(s, id) : [];
-    const inside = under.map((m) => `  - ${s.nodes.get(m)!.title}：${s.nodes.get(m)!.gist}`).join("\n");
-    const talk = ids ? messagesOf(db, { nodeId: id }) : [];
-    return `#${id} ${n.title}\n${n.gist}${talk.length ? `\n会話:\n${P.transcript(talk)}` : ""}${inside ? `\n配下:\n${inside}` : ""}`;
+    const said = P.transcript(messagesOf(db, { nodeId: id })).slice(-2000);
+    return `#${id} ${n.title}\n${n.gist}${said ? `\n会話の終わりの部分:\n${said}` : ""}`;
   };
-  const r = await askJson({
-    system: P.LABELS, effort: "low",
-    prompt: `${P.outline(graph, s)}\n\n<nodes>\n${targets.map((n) => describe(n.id)).join("\n\n")}\n</nodes>\n\n上のすべてのノードに付けてください。`,
-  }, z.object({ nodes: z.array(z.object({ id: z.number().int(), title: z.string(), gist: z.string() })) }));
-  const known = new Set(targets.map((n) => n.id));
-  const save = () => {
-    // 待つ間に人が書いた分は上書きしない
-    for (const n of r.nodes) {
-      if (!known.has(n.id)) continue;
-      if (!ids) db.prepare("UPDATE nodes SET gist = ? WHERE id = ? AND gist = ''").run(n.gist.trim(), n.id);
-      else if (n.title.trim()) db.prepare("UPDATE nodes SET title = ?, gist = ? WHERE id = ?").run(n.title.trim(), n.gist.trim(), n.id);
-    }
-    return { label: "見出しと要旨を作り直す", mapId };
-  };
-  if (ids) record(db, save);
-  else db.transaction(save)();
+  const prompt = [
+    P.outline(graph, s),
+    `<selected_node>\n#${nodeId} ${node.title}\nいまの要旨: ${node.gist || "（なし）"}\n</selected_node>`,
+    talk.length ? `<conversation>\n${P.transcript(talk)}\n</conversation>` : "",
+    under.length ? `<under>\n${under.map(describe).join("\n\n")}\n</under>` : "",
+  ].filter(Boolean).join("\n\n");
+  const r = await askJson({ system: P.summary(title), effort: "low", prompt }, z.object({ title: z.string().nullable(), gist: z.string() }));
+  if (!r.gist.trim()) throw new UserError("要旨を作れませんでした。もう一度試してください");
+  return record(db, () => {
+    const now = locate(db, nodeId); // 待つ間に消されたり、別のマップへ移ったりしていないか
+    const name = (title && r.title?.trim()) || now.node.title;
+    db.prepare("UPDATE nodes SET title = ?, gist = ? WHERE id = ?").run(name, r.gist.trim(), nodeId);
+    return { label: `${quote(name)}の要旨を更新`, mapId: now.graph.map.id, nodeId: null };
+  });
 }
 
 /** 指示に沿った続きを AI の分岐として作る */

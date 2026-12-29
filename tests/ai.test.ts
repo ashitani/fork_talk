@@ -56,24 +56,33 @@ it("ノードのチャットでそのノードを消すと、報告は全体チ�
 it("操作を戻してやり直しても、その間に増えた会話は消えない", async () => {
   const { nodeId } = execute(db, { type: "addNode", mapId: 1, parentId: 2, relation: "branch", title: "枝", gist: "", kind: "claim" });
   await say(nodeId!, "ここで話す");
-  await ai.writeLabels(db, 1);
   travel(db, "undo");
   expect(graph().nodes).toHaveLength(17);
   travel(db, "redo");
   expect(ai.chatState(db, { nodeId: nodeId! }).messages).toHaveLength(2);
-  expect(graph().nodes.find((n) => n.id === nodeId)).toMatchObject({ title: "枝", gist: `要旨${nodeId}` }); // 自分で付けた見出しは変えない
-  await ai.writeLabels(db, 1, [nodeId!]);
-  expect(graph().nodes.find((n) => n.id === nodeId)!.title).toBe(`見出し${nodeId}`);
-  travel(db, "undo");
-  expect(graph().nodes.find((n) => n.id === nodeId)!.title).toBe("枝");
 });
 
-it("切り分けを戻しても、後から付いた要旨は残る", async () => {
-  db.exec("UPDATE nodes SET gist = '' WHERE id = 10");
-  const { mapId } = execute(db, { type: "splitMap", nodeId: 10, title: "暦" });
-  await ai.writeLabels(db, mapId);
+it("要旨は会話と分かれたノードからまとめ、続きのノードは含めない。見出しは頼んだときだけ変わる", async () => {
+  const gist = async (id: number, title = false) => { await ai.summarize(db, id, title); return graph().nodes.find((n) => n.id === id)!; };
+  const was = graph().nodes.find((n) => n.id === 8)!;
+  expect(await gist(8)).toMatchObject({ title: was.title, gist: "まとめ：会話0件、枝14" }); // 9 は続き
+  await say(14, "枝での話");
+  await say(8, "ここでの話");
+  expect(await gist(8, true)).toMatchObject({ title: "付け直した見出し", gist: "まとめ：会話2件、枝14" });
+  travel(db, "undo"); travel(db, "undo");
+  expect(graph().nodes.find((n) => n.id === 8)).toMatchObject({ title: was.title, gist: was.gist });
+  // まとめる中身がなければ、見出しの言い換えを作らずに断る
+  await expect(ai.summarize(db, 7, false)).rejects.toThrow("まだありません");
+  // 章の頭は、次の章の手前までをまとめる
+  expect((await gist(9)).gist).toBe("まとめ：会話0件、枝15");
+});
+
+it("切り分けを戻しても、後から変えた要旨は残る", async () => {
+  await say(10, "暦の話");
+  execute(db, { type: "splitMap", nodeId: 10, title: "暦" });
+  db.exec("UPDATE nodes SET gist = '後から' WHERE id = 10");
   travel(db, "undo");
-  expect(graph().nodes.find((x) => x.id === 10)!.gist).toBe("要旨10");
+  expect(graph().nodes.find((n) => n.id === 10)!.gist).toBe("後から");
 });
 
 it("失敗したら発言は残り、答え直してもらえる", async () => {

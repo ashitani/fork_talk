@@ -12,25 +12,19 @@ function tagsOf(node: GraphNode): [name: string, text: string][] {
   return tags;
 }
 
-/** talks を出すのは地図だけ。パネルには会話そのものがある */
-export const Tags = memo(function Tags({ node, talks = false }: { node: GraphNode; talks?: boolean }) {
+/** パネルに出す。地図では見出しと会話の量だけにして、タグは出さない */
+export const Tags = memo(function Tags({ node }: { node: GraphNode }) {
   const tags = tagsOf(node);
-  const spoken = talks && node.talks > 0;
-  if (!tags.length && !spoken) return null;
-  return (
-    <div className="tags">
-      {tags.map(([name, text]) => <span key={text} className={`tag ${name}`}>{text}</span>)}
-      {spoken && <span className="talks" title={`ここで${node.talks}回話しました`} aria-label={`会話${node.talks}回`}>{node.talks}</span>}
-    </div>
-  );
+  if (!tags.length) return null;
+  return <div className="tags">{tags.map(([name, text]) => <span key={text} className={`tag ${name}`}>{text}</span>)}</div>;
 });
 
-/** 地図では見出しだけを見せる。要旨は、押したときにパネルで読む */
+/** 地図のカード。会話の量は見出しの最後の行の右端に置き、それだけのために行を増やさない */
 export const Face = memo(function Face({ node }: { node: GraphNode }) {
   return (
     <>
-      <div className="inner"><h2>{node.title}</h2></div>
-      <Tags node={node} talks />
+      <h2>{node.title}</h2>
+      {node.talks > 0 && <span className="talks" title={`ここで${node.talks}回話しました`} aria-label={`会話${node.talks}回`}>{node.talks}</span>}
     </>
   );
 });

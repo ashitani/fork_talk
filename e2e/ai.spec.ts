@@ -29,6 +29,7 @@ test("ノードで会話し、育った話を子ノードへ切り分ける", as
   // 会話の量は吹き出しで出し、ありふれたタグは出さない
   await expect(card(page, "置き場所の候補を試す").locator(".talks")).toHaveText("3");
   await expect(card(page, "育った論点").locator(".talks, .tag")).toHaveCount(0);
+  await expect(page.locator(".world .tag")).toHaveCount(0);
   await idle(page);
   expect(await problems(page)).toEqual([]);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-吹き出し.png` });
@@ -265,4 +266,21 @@ test("音声で入力する。オンは続き、沈黙で切れても続き、�
   await page.evaluate(() => { const { rec } = window as unknown as W; rec.onerror({ error: "not-allowed" }); rec.onend(); });
   await expect(page.getByText("マイクの使用が許可されていません")).toBeVisible();
   await expect(mic).toHaveAttribute("aria-pressed", "false");
+});
+
+test("要旨の後ろのボタンで、会話と枝の内容から要旨をまとめ直す", async ({ page }, info) => {
+  const refresh = page.getByRole("button", { name: "要旨を更新" });
+  const gist = page.locator(".about .gist");
+  // まとめる中身がないうちは押せない
+  await card(page, "水の量は土で確かめる").click();
+  await expect(refresh).toBeDisabled();
+  await send(page, "水の話");
+  await expect(page.getByText("「水の話」への返事です。")).toBeVisible();
+  await expect(refresh).toBeEnabled();
+  await refresh.click();
+  await expect(gist).toHaveText("まとめ：会話1件、枝なし");
+  await expect(card(page, "水の量は土で確かめる")).toBeVisible();
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-要旨.png` });
+  await page.getByRole("button", { name: "元に戻す" }).click();
+  await expect(gist).not.toHaveText(/まとめ/);
 });

@@ -4,7 +4,7 @@ import { Hono, type Context } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { Command, type Snapshot } from "../src/commands.ts";
-import { branch, chat, chatState, considerSplit, findGaps, stopChat, writeLabels, type Target } from "./ai.ts";
+import { branch, chat, chatState, considerSplit, findGaps, stopChat, summarize, type Target } from "./ai.ts";
 import { ensureMap, getGraph, listMaps, openDb } from "./db.ts";
 import { announce, guard, LAN } from "./access.ts";
 import { exportMap, importMap } from "./transfer.ts";
@@ -72,10 +72,9 @@ app.post("/api/chat", async (c) => {
     }
   });
 });
-app.post("/api/labels", async (c) => {
-  const { mapId, nodeId } = await body(c, z.object({ mapId: Id, nodeId: Id.optional() }));
-  await writeLabels(db, mapId, nodeId ? [nodeId] : undefined);
-  return c.json(snapshot(mapId));
+app.post("/api/gist", async (c) => {
+  const { nodeId, title } = await body(c, z.object({ nodeId: Id, title: z.boolean() }));
+  return c.json(snapshot((await summarize(db, nodeId, title)).mapId));
 });
 app.post("/api/branch", async (c) => {
   const req = await body(c, z.object({ nodeId: Id, instruction: z.string().trim().max(2000) }));

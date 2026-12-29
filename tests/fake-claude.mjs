@@ -26,8 +26,9 @@ if (arg("--output-format") === "stream-json") {
 }
 function delta(t) { out({ type: "stream_event", event: { type: "content_block_delta", delta: { type: "text_delta", text: t } } }); }
 function json() {
-  if (system.includes("見出し title と要旨 gist を付けます")) {
-    return { nodes: [...prompt.split("<nodes>")[1].matchAll(/^#(\d+) /gm)].map((m) => ({ id: Number(m[1]), title: `見出し${m[1]}`, gist: `要旨${m[1]}` })) };
+  if (system.includes("の要旨 gist を、いまの内容に")) {
+    const under = [...(prompt.split("<under>")[1] ?? "").matchAll(/^#(\d+) /gm)].map((m) => m[1]);
+    return { title: system.includes("見出し title も") ? "付け直した見出し" : null, gist: `まとめ：会話${said.length}件、枝${under.join("・") || "なし"}` };
   }
   if (system.includes("切り分けるべきか")) return { split: true, ...words, title: "育った論点", kind: "topic", summary: "まとめです。" };
   if (system.includes("続きのノードを作ります")) {
