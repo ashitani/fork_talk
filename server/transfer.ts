@@ -10,7 +10,7 @@ const text = z.string().default("");
 
 const Own = z.object({
   format: z.literal("fork-talk"),
-  // label と body は、見出しと要旨に一本化する前に書き出したファイルにだけある。以前のファイルにある chapters（章）は読み飛ばす
+  // label と body は、見出しと要旨に一本化する前に書き出したファイルにだけある。以前のファイルにある chapters（章）と、merge（合流）の線は読み飛ばす
   version: z.literal(1),
   title: z.string().trim().min(1),
   nodes: z.array(z.object({
@@ -69,7 +69,7 @@ export function insertMap(db: Db, src: Own): number {
     if (v === undefined) throw new UserError(`JSON の中に、存在しないノード ${id} への参照があります`);
     return v;
   };
-  for (const e of src.edges) if (e.fromId !== e.toId) db.prepare("INSERT INTO edges (from_id,to_id,kind,label) VALUES (?,?,?,?)").run(at(e.fromId), at(e.toId), e.kind, e.label);
+  for (const e of src.edges) if (e.fromId !== e.toId && e.kind !== "merge") db.prepare("INSERT INTO edges (from_id,to_id,kind,label) VALUES (?,?,?,?)").run(at(e.fromId), at(e.toId), e.kind, e.label);
   for (const m of src.messages) db.prepare("INSERT INTO messages (map_id,node_id,role,text) VALUES (?,?,?,?)").run(mapId, m.nodeId === null ? null : at(m.nodeId), m.role, m.text);
   return mapId;
 }

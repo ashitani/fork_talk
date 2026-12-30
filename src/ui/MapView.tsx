@@ -51,10 +51,8 @@ function useFold(full: Structure, mapId: number) {
   return [hidden, set] as const;
 }
 
-export function MapView({ graph, direction, selected, linking, onVisible, onSelect, ref }: {
+export function MapView({ graph, direction, selected, onVisible, onSelect, ref }: {
   graph: Graph; direction: Direction; selected: number | null;
-  /** 合流先を選んでいる最中。押しても開かない */
-  linking: boolean;
   /** 出ているノードの数が変わった */
   onVisible: (count: number) => void; onSelect: (id: number | null) => void; ref: Ref<MapHandle>;
 }) {
@@ -225,7 +223,7 @@ export function MapView({ graph, direction, selected, linking, onVisible, onSele
     setFocus(id);
     fold(next);
     // 選んでいたノードまで隠したら、閉じたノードを選び直す
-    if (selected !== null && next.has(selected) && !hidden.has(selected) && !linking) onSelect(id);
+    if (selected !== null && next.has(selected) && !hidden.has(selected)) onSelect(id);
   };
 
   /** 指定のノードを見せて寄る。追加直後のノードは、描けるようになってから寄る */
@@ -336,7 +334,7 @@ export function MapView({ graph, direction, selected, linking, onVisible, onSele
   const pick = (id: number) => {
     if (dragged.current) return;
     onSelect(id);
-    if (!linking && full.children.get(id)?.length && !shownKids(id).length) return openNode(id);
+    if (full.children.get(id)?.length && !shownKids(id).length) return openNode(id);
     setFocus(id);
     glide();
   };

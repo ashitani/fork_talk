@@ -40,7 +40,7 @@ export function convertMuse(data: MuseExport) {
       role: kind === "decision" && role === "結論" ? null : role,
     };
   });
-  const edges = data.edges.map((e) => ({ ...e, kind: e.kind as EdgeKind }));
+  const edges = data.edges.filter((e) => e.kind !== "merge").map((e) => ({ ...e, kind: e.kind as EdgeKind }));
   const map = data.maps.find((m) => m.id === data.currentMapId) ?? data.maps[0];
   return { title: map.title, nodes, edges };
 }

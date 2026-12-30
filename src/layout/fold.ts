@@ -50,7 +50,7 @@ export const same = (a: Hidden, b: Hidden) => a.size === b.size && [...a].every(
 /** 見えているノードと、その間の線。間のノードが隠れている線は、見えている一番近い先祖からつなぐ */
 export function visible(s: Structure, hidden: Hidden): { nodes: GraphNode[]; edges: GraphEdge[] } {
   const shown = (id: number) => !hidden.has(id);
-  const edges: GraphEdge[] = s.extraEdges.filter((e) => shown(e.fromId) && shown(e.toId));
+  const edges: GraphEdge[] = [];
   for (const [id, e] of s.treeEdge) {
     if (!shown(id)) continue;
     let from = e.fromId;

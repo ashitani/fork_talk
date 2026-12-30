@@ -93,25 +93,14 @@ export function run(db: Db, cmd: Command): Result {
       db.prepare("DELETE FROM nodes WHERE id = ?").run(cmd.id);
       return { label: `${quote(node.title)}を削除`, mapId: graph.map.id, nodeId: parent ?? s.next.get(cmd.id)! };
     }
-    case "addMerge": {
-      const { graph, node } = locate(db, cmd.fromId);
-      const to = graph.nodes.find((n) => n.id === cmd.toId);
-      if (!to) throw new UserError("同じマップのノードを選んでください");
-      if (cmd.fromId === cmd.toId) throw new UserError("自分自身には合流できません");
-      if (graph.edges.some((e) => (e.fromId === cmd.fromId && e.toId === cmd.toId) || (e.fromId === cmd.toId && e.toId === cmd.fromId))) {
-        throw new UserError("この2つはすでにつながっています");
-      }
-      db.prepare("INSERT INTO edges (from_id, to_id, kind, label) VALUES (?, ?, 'merge', ?)").run(cmd.fromId, cmd.toId, cmd.label);
-      return { label: `${quote(node.title)}から${quote(to.title)}へ合流`, mapId: graph.map.id, nodeId: null };
-    }
     case "deleteEdge": {
-      const e = db.prepare("SELECT from_id AS f, to_id AS t, kind FROM edges WHERE id = ?").get(cmd.id) as { f: number; t: number; kind: string } | undefined;
+      const e = db.prepare("SELECT from_id AS f, to_id AS t FROM edges WHERE id = ?").get(cmd.id) as { f: number; t: number } | undefined;
       if (!e) throw new UserError("線が見つかりません");
       const { graph, node } = locate(db, e.f);
       const to = graph.nodes.find((n) => n.id === e.t)!;
       db.prepare("DELETE FROM edges WHERE id = ?").run(cmd.id);
       // 線の間に入れるはずだった候補も、行き場がなくなる
-      if (e.kind !== "merge") db.prepare("DELETE FROM gaps WHERE from_id = ? AND to_id = ? AND status = 'pending'").run(e.f, e.t);
+      db.prepare("DELETE FROM gaps WHERE from_id = ? AND to_id = ? AND status = 'pending'").run(e.f, e.t);
       return { label: `${quote(node.title)}から${quote(to.title)}への線を削除`, mapId: graph.map.id, nodeId: null };
     }
     case "createMap": {
@@ -157,8 +146,6 @@ export function run(db: Db, cmd: Command): Result {
       if (cmd.parentId !== null) {
         if (!structure.nodes.has(cmd.parentId)) throw new UserError("移動先のノードが見つかりません");
         if (subtree(structure, cmd.id).includes(cmd.parentId)) throw new UserError(`${quote(node.title)}を自分の配下へは移せません`);
-        // 移動先とすでに合流線でつながっていれば、骨格の線に置き換える
-        db.prepare("DELETE FROM edges WHERE from_id = ? AND to_id = ? AND kind = 'merge'").run(cmd.parentId, cmd.id);
         if (old) db.prepare("UPDATE edges SET from_id = ?, kind = ?, label = CASE WHEN from_id = ? THEN label ELSE '' END WHERE id = ?").run(cmd.parentId, cmd.relation, cmd.parentId, old.id);
         else db.prepare("INSERT INTO edges (from_id, to_id, kind) VALUES (?, ?, ?)").run(cmd.parentId, cmd.id, cmd.relation);
       } else if (old) db.prepare("DELETE FROM edges WHERE id = ?").run(old.id);

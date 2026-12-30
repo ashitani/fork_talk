@@ -21,8 +21,7 @@
     { "fromId": 2, "toId": 6, "kind": "branch", "label": "" },
     { "fromId": 5, "toId": 8, "kind": "flow", "label": "" },
     { "fromId": 4, "toId": 7, "kind": "flow", "label": "" },
-    { "fromId": 7, "toId": 9, "kind": "flow", "label": "" },
-    { "fromId": 6, "toId": 9, "kind": "merge", "label": "合流" }
+    { "fromId": 7, "toId": 9, "kind": "flow", "label": "" }
   ],
   "messages": [
     { "nodeId": 5, "role": "user", "text": "店主の趣味だけだと、棚がすぐ似てきそう。" },

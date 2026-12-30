@@ -65,9 +65,6 @@ describe("開閉", () => {
     const v = visible(full, new Set([...full.nodes.keys()].filter((id) => ![1, 9, 10, 11].includes(id))));
     expect(v.edges.map((e) => [e.fromId, e.toId, e.kind])).toEqual(expect.arrayContaining([[1, 9, "flow"], [9, 10, "flow"], [10, 11, "flow"]]));
     expect(v.edges).toHaveLength(3);
-    // 合流の線は、両端が見えているときだけ
-    expect(visible(full, one).edges.some((e) => e.kind === "merge")).toBe(true);
-    expect(visible(full, close(full, new Set(), 2, 10)).edges.some((e) => e.kind === "merge")).toBe(false);
   });
 });
 
@@ -108,7 +105,6 @@ describe("ランダムなマップ", () => {
         const text = (n: number) => "あ".repeat(1 + Math.floor(r() * n));
         nodes.push({ id, mapId: 1, title: text(16), role: null, gist: text(40), kind: "claim", level: 1 + Math.floor(r() * 3), origin: "original", interest: 0, renewed: false, talks: 0 });
         if (id > 1 && r() < 0.95) edges.push({ id, fromId: r() < 0.6 ? id - 1 : 1 + Math.floor(r() * (id - 1)), toId: id, kind: r() < 0.6 ? "flow" : "branch", label: r() < 0.4 ? text(6) : "" });
-        if (id > 3 && r() < 0.12) edges.push({ id: 1000 + id, fromId: 1 + Math.floor(r() * (id - 1)), toId: id, kind: "merge", label: r() < 0.5 ? text(6) : "" });
       }
       const s = buildStructure(nodes, edges);
       const states: [string, Hidden][] = [["閉", closeAll(s)], ["1段", s.roots.reduce((h, r) => open(s, h, r), closeAll(s))], ["全部", ALL_OPEN]];
@@ -203,9 +199,9 @@ describe("壊れたデータ", () => {
   it("循環や二重の親があっても止まらない", () => {
     const node = (id: number): GraphNode => ({ id, mapId: 1, title: "t", role: null, gist: "g", kind: "claim", level: 1, origin: "original", interest: 0, renewed: false, talks: 0 });
     const e = (id: number, fromId: number, toId: number, kind: GraphEdge["kind"] = "flow"): GraphEdge => ({ id, fromId, toId, kind, label: "" });
-    const s = buildStructure([1, 2, 3].map(node), [e(1, 1, 2), e(2, 2, 3), e(3, 3, 1), e(4, 1, 3, "merge"), e(5, 9, 1)]);
+    const s = buildStructure([1, 2, 3].map(node), [e(1, 1, 2), e(2, 2, 3), e(3, 3, 1), e(4, 1, 3), e(5, 9, 1)]);
     expect(s.trees.list[0].cells.size).toBe(3);
-    expect(s.extraEdges.map((x) => x.id).sort()).toEqual([3, 4]);
+    expect([...s.treeEdge.values()].map((x) => x.id)).toEqual([1, 2]);
     expect(shown(s, closeAll(s))).toEqual([1, 2, 3]);
   });
 });

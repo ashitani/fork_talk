@@ -48,7 +48,6 @@ header select { font: inherit; font-size: 14px; color: inherit; background: var(
 .edges { position: absolute; overflow: visible; width: 1px; height: 1px; }
 .edge { fill: none; stroke: var(--edge); stroke-width: 1.75; }
 .edge.flow { stroke-width: 2.25; }
-.edge.merge { stroke-dasharray: 7 4; }
 marker path { fill: none; stroke: var(--edge); stroke-width: 2; }
 
 .edge-label { position: absolute; width: max-content; height: 20px; padding: 0 7px; border-radius: 10px; font-size: 12px; line-height: 20px; white-space: nowrap; color: var(--soft); background: var(--bg); }
@@ -85,16 +84,15 @@ marker path { fill: none; stroke: var(--edge); stroke-width: 2; }
 
 main { flex: 1; min-height: 0; display: flex; position: relative; }
 button, input, textarea, main select, dialog select { font: inherit; font-size: 14px; color: inherit; }
-header > button, .maps button, .panel button, .panel select, dialog button, .empty button, .error button, .banner button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; cursor: pointer; }
+header > button, .maps button, .panel button, .panel select, dialog button, .empty button, .error button { background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 11px; cursor: pointer; }
 button:not(:disabled):hover { border-color: var(--edge); }
 button:disabled { opacity: .45; cursor: default; }
 button.primary { background: var(--main) !important; border-color: var(--main) !important; color: var(--card); }
 button.danger { background: var(--danger) !important; border-color: var(--danger) !important; color: var(--card); }
 .maps { display: flex; gap: 6px; flex: 0 1 auto; min-width: 0; }
 .maps button { white-space: nowrap; }
-.error, .banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
-.error button, .banner button { color: var(--ink); }
-.banner { padding: 10px 16px; background: var(--main); color: var(--card); }
+.error { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+.error button { color: var(--ink); }
 .empty { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; }
 
 .panel { position: relative; width: clamp(300px, var(--panel, 380px), calc(100vw - 420px)); flex: none; min-height: 0; background: var(--bar); border-left: 1px solid var(--line); display: flex; flex-direction: column; }

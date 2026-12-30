@@ -3,7 +3,7 @@ export type NodeKind = "topic" | "claim" | "question" | "decision";
 export type Interest = -1 | 0 | 1;
 /** original: 元の会話 / bridge: 隙間の補完 / ai: AIの分岐 / manual: 手で追加 */
 export type Origin = "original" | "bridge" | "ai" | "manual";
-export type EdgeKind = "flow" | "branch" | "merge";
+export type EdgeKind = "flow" | "branch";
 /** 樹形（上から下）・一覧（字下げ）・横（左から右） */
 export type Direction = "vertical" | "list" | "horizontal";
 

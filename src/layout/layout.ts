@@ -190,7 +190,7 @@ export function computeLayout({ structure: s, sizes, direction }: LayoutInput): 
       spine.set(id, (own.get(id) ?? c + span(id)[0] + step) + dx);
     }
     blocks.set(tree.root, { tree, rowStart, rowEnd, lo: lo + dx, hi: hi + dx });
-    shift = hi + dx + gapCross * 2; // 間は、両側の合流の線が通れるように空ける
+    shift = hi + dx + gapCross * 2; // 別の木だと分かるように、広めに空ける
   }
 
   const blockOf = (id: number) => blocks.get(s.rootOf.get(id)!)!;
@@ -253,47 +253,6 @@ export function computeLayout({ structure: s, sizes, direction }: LayoutInput): 
       const at = besideCorner(e.id, m, a.cross, b.cross);
       push(e, [{ main: end(from), cross: a.cross }, { main: m, cross: a.cross }, { main: m, cross: b.cross }, { main: start(to), cross: b.cross }], at.cross === b.cross ? 2 : 1, at);
     }
-  }
-
-  for (const e of s.extraEdges) {
-    const from = e.fromId;
-    const to = e.toId;
-    const a = center.get(from)!;
-    const b = center.get(to)!;
-    const cf = cellOf(from);
-    const ct = cellOf(to);
-    const same = blockOf(from) === blockOf(to);
-    const m1 = afterRow(from);
-    const m2 = beforeRow(to);
-    const into = b.cross + 20;
-    const between = () => [...blockOf(from).tree.cells].some(([n, c]) => n !== from && n !== to && c.row === cf.row
-      && (center.get(n)!.cross - a.cross) * (center.get(n)!.cross - b.cross) < 0);
-    if (same && cf.row === ct.row && !between()) {
-      // 隣どうしは横からまっすぐ
-      const d = Math.sign(b.cross - a.cross) || 1;
-      push(e, [{ main: a.main, cross: a.cross + d * half(from).cross }, { main: b.main, cross: b.cross - d * half(to).cross }], 0);
-    } else if (same && ct.row === cf.row + 1) {
-      push(e, [{ main: end(from), cross: a.cross }, { main: m2, cross: a.cross }, { main: m2, cross: into }, { main: start(to), cross: into }], 1);
-    } else {
-      // 間にカードがあるので、木の外側の溝を回る。別の木へは、すべてのカードより手前も通る
-      const gutter = (id: number, left = false) => (left ? blockOf(id).lo - gapCross / 2 : blockOf(id).hi + gapCross / 2);
-      const x1 = gutter(from, same && ct.side < 0);
-      const x2 = gutter(to, same && ct.side < 0);
-      const path: Span[] = [{ main: end(from), cross: a.cross }, { main: m1, cross: a.cross }, { main: m1, cross: x1 }];
-      if (!same) path.push({ main: -gapMain / 2, cross: x1 }, { main: -gapMain / 2, cross: x2 });
-      path.push({ main: m2, cross: x2 }, { main: m2, cross: into }, { main: start(to), cross: into });
-      push(e, path, path.length - 3);
-    }
-  }
-
-  // 合流などの余分な辺のラベルは、ほかとぶつかるなら出さない
-  const extra = new Set(s.extraEdges.map((e) => e.id));
-  const hit = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
-  for (const e of edges) {
-    const { label } = e;
-    if (!label || !extra.has(e.id)) continue;
-    const near = (n: NodeBox): Rect => ({ x: n.x - MARGIN, y: n.y - MARGIN, w: n.w + 2 * MARGIN, h: n.h + 2 * MARGIN });
-    if ([...nodes.values()].some((n) => hit(near(n), label)) || edges.some((o) => o !== e && o.label && hit(o.label, label))) e.label = null;
   }
 
   const xs = [...nodes.values()].flatMap((n) => [n.x - MARGIN, n.x + n.w + MARGIN]).concat(edges.flatMap((e) => e.points.map((p) => p.x)));

@@ -128,7 +128,7 @@ it("地図は1件だけ置き、変わったら同じ投稿を書き換える", 
     INSERT INTO edges (from_id, to_id, kind) VALUES (1, 2, 'flow'), (1, 3, 'branch'), (3, 2, 'merge')`);
   await writeBoard(db, board);
   expect(state.posts.map((p) => p.title)).toEqual(["Fork Talk：庭"]); // ノードも会話もないマップは載せない
-  expect(trees()[0].body.split("\n\n")[1]).toBe("- 水やり\n  - 雨の日（分岐・AIが作成）\n- 朝にやる（続き）\n  涼しいうちに。 根に届く\n合流：「雨の日」→「朝にやる」");
+  expect(trees()[0].body.split("\n\n")[1]).toBe("- 水やり\n  - 雨の日（分岐・AIが作成）\n- 朝にやる（続き）\n  涼しいうちに。 根に届く");
   await writeBoard(db, board);
   expect(state.writes).toBe(1);
   db.exec("UPDATE nodes SET title = '雨の翌日' WHERE id = 3");

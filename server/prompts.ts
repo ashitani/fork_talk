@@ -107,8 +107,7 @@ ${PROPOSE}
 - updateNode: node の title / gist / kind のうち、null でないものを変える
 - deleteNode: node を消す
 - reparent: node を配下ごと target の下へつなぎ替える（target が null なら独立）。relation
-- addMerge: node から target へ合流の線を引く
-- removeLine: node と target を直接結ぶ線を消す。合流の線でも、続き・分岐の線でもよい。ノードは消えず、続き・分岐の線を消すと、先のノードは配下ごと独立する
+- removeLine: node と target を直接結ぶ線を消す。ノードは消えず、先のノードが配下ごと独立する
 - setInterest: node の注目度を interest に入れる（1 注目 / 0 ふつう / -1 薄く）。「薄く」は消してよいという意味ではない
 - splitMap: node とその配下を、title という名前の新しいマップへ切り分ける
 - renameMap: いまのマップの名前を title に変える
@@ -157,7 +156,6 @@ export function outline(g: Graph, s = structureOf(g)): string {
     const e = s.treeEdge.get(n.id);
     lines.push(`${"  ".repeat(depth)}#${n.id} ${n.title}［${KIND[n.kind]}${ORIGIN[n.origin]}${INTEREST[n.interest]}${e ? `・${e.kind === "flow" ? "続き" : "分岐"}` : ""}］`);
   });
-  for (const e of s.extraEdges) lines.push(`合流: #${e.fromId} → #${e.toId}`);
   return `<map title="${g.map.title}">\n${lines.join("\n")}\n</map>`;
 }
 

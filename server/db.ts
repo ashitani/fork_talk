@@ -194,10 +194,11 @@ export function getGraph(db: Db, mapId: number): Graph | null {
        (SELECT count(*) FROM messages m WHERE m.node_id = nodes.id AND m.role = 'user') AS talks
      FROM nodes WHERE map_id = ? ORDER BY id`,
   ).all(mapId).map((n) => ({ ...(n as GraphNode), renewed: !!(n as GraphNode).renewed }));
+  // 以前あった「合流」の線（merge）は、DB に残っていても使わない
   const edges = db.prepare(
     `SELECT e.id, e.from_id AS fromId, e.to_id AS toId, e.kind, e.label FROM edges e
      JOIN nodes a ON a.id = e.from_id JOIN nodes b ON b.id = e.to_id
-     WHERE a.map_id = ? AND b.map_id = a.map_id ORDER BY e.id`,
+     WHERE a.map_id = ? AND b.map_id = a.map_id AND e.kind <> 'merge' ORDER BY e.id`,
   ).all(mapId) as GraphEdge[];
   // 間の線がなくなった候補は出さない
   const gaps = db.prepare(

@@ -67,7 +67,6 @@ export function treeText(g: Graph): string {
     const pad = "  ".repeat(depth);
     lines.push(`${pad}- ${n.title}${marks.length ? `（${marks.join("・")}）` : ""}${n.gist ? `\n${pad}  ${n.gist.replace(/\s*\n\s*/g, " ")}` : ""}`);
   });
-  for (const e of s.extraEdges) lines.push(`合流：「${s.nodes.get(e.fromId)!.title}」→「${s.nodes.get(e.toId)!.title}」`);
   return lines.join("\n");
 }
 

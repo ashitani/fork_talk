@@ -17,7 +17,7 @@ export type Ask =
 interface Props {
   graph: Graph; maps: MapInfo[]; selected: number | null; open: boolean; busy: string[];
   onClose: () => void; onSelect: (id: number) => void;
-  run: (c: Command) => Promise<boolean>; ask: (a: Ask) => void; link: () => void;
+  run: (c: Command) => Promise<boolean>; ask: (a: Ask) => void;
   develop: (nodeId: number) => void; summarize: (nodeId: number, title: boolean) => void; approveGap: (g: Gap, develop: boolean) => void;
   onChat: () => void; onLeave: (nodeId: number) => void; restoreGist: (nodeId: number) => void;
 }
@@ -79,10 +79,10 @@ function GapPane({ graph, gap, run, approveGap, busy }: Props & { gap: Gap }) {
   );
 }
 
-function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy, onChat, onLeave, restoreGist }: Props & { node: GraphNode }) {
+function NodePane({ graph, maps, node, run, ask, develop, summarize, busy, onChat, onLeave, restoreGist }: Props & { node: GraphNode }) {
   const [editing, setEditing] = useState(false);
-  /** ここから消せる線。続き・分岐の線は、下のノードの側にだけ出す */
-  const lines = graph.edges.filter((e) => e.toId === node.id || (e.kind === "merge" && e.fromId === node.id));
+  /** 親からの線。消すと独立したノードになる */
+  const line = graph.edges.find((e) => e.toId === node.id);
   const others = maps.filter((m) => m.id !== graph.map.id);
   const titleOf = (id: number) => graph.nodes.find((n) => n.id === id)!.title;
 
@@ -130,12 +130,7 @@ function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy,
               <hr />
               <button onClick={() => ask({ type: "add", parentId: node.id, relation: "flow" })}>続きを追加</button>
               <button onClick={() => ask({ type: "add", parentId: node.id, relation: "branch" })}>分岐を追加</button>
-              <button onClick={link}>合流先を選ぶ</button>
-              {lines.map((e) => (
-                <button key={e.id} onClick={() => void run({ type: "deleteEdge", id: e.id })}>
-                  {e.fromId === node.id ? `「${titleOf(e.toId)}」への合流の線を消す` : `「${titleOf(e.fromId)}」からの${e.kind === "merge" ? "合流の" : ""}線を消す`}
-                </button>
-              ))}
+              {line && <button onClick={() => void run({ type: "deleteEdge", id: line.id })}>「{titleOf(line.fromId)}」からの線を消す</button>}
               <hr />
               <button onClick={() => ask({ type: "split", node })}>ここから新しいマップへ</button>
               {others.length > 0 && (

@@ -9,7 +9,7 @@ export function withGhosts(graph: Graph): Graph {
   const nodes: GraphNode[] = [...graph.nodes];
   const edges: GraphEdge[] = [...graph.edges];
   for (const g of graph.gaps) {
-    const i = edges.findIndex((e) => e.fromId === g.fromId && e.toId === g.toId && e.kind !== "merge");
+    const i = edges.findIndex((e) => e.fromId === g.fromId && e.toId === g.toId);
     if (i < 0) continue;
     const e = edges[i];
     nodes.push({

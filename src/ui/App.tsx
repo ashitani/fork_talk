@@ -20,7 +20,6 @@ export function App() {
   const [state, setState] = useState<Snapshot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<number | null>(null);
-  const [linking, setLinking] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [ask, setAsk] = useState<Ask | null>(null);
   const [direction, setDirection] = useState<Direction>(() =>
@@ -43,7 +42,6 @@ export function App() {
       current.current = { mapId: next.graph.map.id, turn: current.current.turn + 1 };
       setState(next);
       setError(null);
-      setLinking(false);
       setSelected((cur) => next.nodeId ?? (next.graph.nodes.some((n) => n.id === cur) || next.graph.gaps.some((g) => -g.id === cur) ? cur : null));
       reveal.current = next.nodeId;
       history.replaceState(null, "", `#map=${next.graph.map.id}`);
@@ -101,7 +99,6 @@ export function App() {
 
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setLinking(false);
       if (!(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z") return;
       // 入力欄では文字の取り消しを優先する
       if ((e.target as HTMLElement).closest("input, textarea, dialog")) return;
@@ -115,21 +112,15 @@ export function App() {
   const shown = useMemo(() => state && withGhosts(state.graph), [state]);
   if (!state || !shown) return error ? <p className="error" role="alert">{error}</p> : null;
   const { graph, maps } = state;
-  const node = graph.nodes.find((n) => n.id === selected) ?? null;
 
   const pick = (id: number | null) => {
     if (id === null) {
-      if (!linking) { setSelected(null); setSheet(false); }
+      setSelected(null);
+      setSheet(false);
       return;
     }
-    if (linking && node) {
-      setLinking(false);
-      if (id !== node.id) void run({ type: "addMerge", fromId: node.id, toId: id, label: "合流" });
-    } else {
-      setSelected(id);
-     
-      setSheet(true);
-    }
+    setSelected(id);
+    setSheet(true);
   };
   const select = (id: number) => { setSelected(id); map.current?.show(id); };
   const develop = (nodeId: number) => void work("掘り下げています", () =>
@@ -193,12 +184,11 @@ export function App() {
         </div>
       </header>
       {error && <p className="error" role="alert">{error}<button onClick={() => setError(null)}>閉じる</button></p>}
-      {linking && node && <p className="banner">「{node.title}」の合流先を選んでください<button onClick={() => setLinking(false)}>やめる</button></p>}
       <main>
         {graph.nodes.length
-          ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} linking={linking} onVisible={setVisible} onSelect={pick} />
+          ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} onVisible={setVisible} onSelect={pick} />
           : <div className="empty"><img src="/icon.svg" width="88" height="88" alt="" /><p>このマップにはまだノードがありません。</p><button className="primary" onClick={() => setAsk({ type: "add", parentId: null, relation: "branch" })}>最初のノードを追加</button></div>}
-        <Panel {...{ graph, maps, selected, busy, run, develop }} open={sheet} ask={setAsk} link={() => { setLinking(true); setSheet(false); }}
+        <Panel {...{ graph, maps, selected, busy, run, develop }} open={sheet} ask={setAsk}
           onClose={() => setSheet(false)} onSelect={select}
           summarize={(id, title) => void work("要旨をまとめています", () => api.summarize(id, title))}
           approveGap={(g, d) => void approveGap(g, d)} onChat={() => void refresh()}

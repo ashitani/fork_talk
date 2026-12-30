@@ -36,16 +36,15 @@ const crosses = (e: EdgePath, r: Rect) => e.points.slice(1).some((q, i) => {
 });
 
 /** バッジ・重なり表現・開閉ボタン・辺ラベルまで含めた重なりを列挙する */
-export function findOverlaps(l: Layout, opts = { extraEdges: true }): string[] {
+export function findOverlaps(l: Layout): string[] {
   const out: string[] = [];
   const items: { name: string; r: Rect }[] = [];
   for (const n of l.nodes.values()) {
     items.push({ name: `node${n.id}`, r: { x: n.x - MARGIN, y: n.y - MARGIN, w: n.w + 2 * MARGIN, h: n.h + 2 * MARGIN } });
   }
-  for (const e of l.edges) if (e.label && (opts.extraEdges || e.kind !== "merge")) items.push({ name: `edgeLabel${e.id}`, r: e.label });
+  for (const e of l.edges) if (e.label) items.push({ name: `edgeLabel${e.id}`, r: e.label });
   items.forEach((a, i) => items.slice(i + 1).forEach((b) => { if (overlaps(a.r, b.r)) out.push(`${a.name}×${b.name}`); }));
   for (const e of l.edges) {
-    if (!opts.extraEdges && e.kind === "merge") continue;
     for (const n of l.nodes.values()) {
       if (n.id === e.fromId || n.id === e.toId) continue;
       if (crosses(e, n)) out.push(`edge${e.id}×node${n.id}`);

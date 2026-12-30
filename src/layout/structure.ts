@@ -22,8 +22,6 @@ export interface Structure {
   next: Map<number, number | null>;
   /** 木の親子をつなぐ辺（子 → 辺） */
   treeEdge: Map<number, GraphEdge>;
-  /** 木に入らない辺（合流など）。配置には影響しない */
-  extraEdges: GraphEdge[];
   roots: number[];
   /** ノード → 根 */
   rootOf: Map<number, number>;
@@ -38,21 +36,18 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[]): Structur
   const children = new Map<number, number[]>(nodes.map((n) => [n.id, []]));
   const neighbors = new Map<number, number[]>(nodes.map((n) => [n.id, []]));
   const treeEdge = new Map<number, GraphEdge>();
-  const extraEdges: GraphEdge[] = [];
 
   const reaches = (from: number, target: number) => {
     for (let n: number | null = from; n !== null; n = parent.get(n) ?? null) if (n === target) return true;
     return false;
   };
-  const rank = { flow: 0, branch: 1, merge: 2 };
+  const rank = { flow: 0, branch: 1 };
   const valid = edges.filter((e) => byId.has(e.fromId) && byId.has(e.toId) && e.fromId !== e.toId);
   for (const e of [...valid].sort((a, b) => rank[a.kind] - rank[b.kind] || a.id - b.id)) {
+    // 親は1つだけ。二重の親や循環は、読み込んだファイルが壊れているときだけ起きるので、使わない
+    if (parent.get(e.toId) !== null || reaches(e.fromId, e.toId)) continue;
     neighbors.get(e.fromId)!.push(e.toId);
     neighbors.get(e.toId)!.push(e.fromId);
-    if (e.kind === "merge" || parent.get(e.toId) !== null || reaches(e.fromId, e.toId)) {
-      extraEdges.push(e);
-      continue;
-    }
     parent.set(e.toId, e.fromId);
     children.get(e.fromId)!.push(e.toId);
     treeEdge.set(e.toId, e);
@@ -85,7 +80,7 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[]): Structur
   const levels = plan(arrangeLevels);
   const trees = { vertical: levels, list: plan(arrangeList), horizontal: levels };
 
-  return { nodes: byId, parent, children, next, treeEdge, extraEdges, roots, rootOf, trees, neighbors };
+  return { nodes: byId, parent, children, next, treeEdge, roots, rootOf, trees, neighbors };
 }
 
 /**

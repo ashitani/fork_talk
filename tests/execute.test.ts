@@ -21,8 +21,6 @@ const COMMANDS: Command[] = [
   { type: "updateNode", id: 2, title: "変更後", gist: "要旨", kind: "claim" },
   { type: "deleteNode", id: 9 },
   { type: "deleteNode", id: 1 },
-  { type: "addMerge", fromId: 14, toId: 11, label: "" },
-  { type: "deleteEdge", id: 7 },
   { type: "deleteEdge", id: 1 },
   { type: "createMap", title: "別の話" },
   { type: "renameMap", id: 1, title: "改名" },
@@ -83,7 +81,7 @@ describe("編集", () => {
     const r = execute(db, { type: "splitMap", nodeId: 10, title: "地図UI" });
     expect(graph(r.mapId).nodes.map((n) => n.id)).toEqual([10, 11, 13]);
     expect(graph().nodes).toHaveLength(14);
-    expect(db.prepare("SELECT count(*) AS n FROM edges").get()).toEqual({ n: 16 });
+    expect(db.prepare("SELECT count(*) AS n FROM edges").get()).toEqual({ n: 15 });
   });
   it("複製は会話も含めて同じ中身になり、元のマップは変わらない", () => {
     db.prepare("INSERT INTO messages (map_id, node_id, role, text) VALUES (1, 6, 'user', 'ノードの話'), (1, NULL, 'user', '全体の話')").run();
@@ -101,11 +99,5 @@ describe("編集", () => {
     expect(graph().nodes).toHaveLength(17);
     travel(db, "undo"); travel(db, "undo");
     expect(dump()).toBe(before);
-  });
-  it("おかしな合流は断る", () => {
-    const merge = (fromId: number, toId: number) => () => execute(db, { type: "addMerge", fromId, toId, label: "" });
-    expect(merge(1, 1)).toThrow("自分自身");
-    expect(merge(2, 1)).toThrow("すでにつながっています");
-    expect(merge(1, 999)).toThrow("同じマップ");
   });
 });

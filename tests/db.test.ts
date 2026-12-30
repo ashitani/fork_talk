@@ -16,11 +16,11 @@ it("初めて起動したときは、空のマップが1つだけある", () => 
   expect(historyLabels(db)).toEqual({ undo: null, redo: null });
 });
 
-it("見本のノードと補完を読み取る", () => {
+it("見本のノードと補完を読み取る。以前の合流の線は読み飛ばす", () => {
   const db = openDb(":memory:");
   seed(db);
   const g = getGraph(db, 1)!;
-  expect([g.nodes.length, g.edges.length]).toEqual([17, 17]);
+  expect([g.nodes.length, g.edges.length]).toEqual([17, 16]);
   expect(g.nodes.filter((n) => n.origin === "bridge")).toHaveLength(3);
   expect(getGraph(db, 99)).toBeNull();
 });

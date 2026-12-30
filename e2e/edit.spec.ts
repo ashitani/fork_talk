@@ -63,21 +63,6 @@ test("削除には確認があり、続きはつながったまま", async ({ pa
   await expect(count(page)).toHaveText("ノード 17/17");
 });
 
-test("合流先を選んでつなぎ、解除できる", async ({ page }) => {
-  await card(page, "室内に照明は必要か").click();
-  await idle(page);
-  await act(page, "合流先を選ぶ");
-  await card(page, "育て方の本は一株が前提").click();
-  const merged = page.locator(".world .edge.merge");
-  await expect(merged).toHaveCount(2);
-  await idle(page);
-  expect(await problems(page)).toEqual([]);
-  await act(page, "「育て方の本は一株が前提」への合流の線を消す");
-  await expect(merged).toHaveCount(1);
-  await undo(page);
-  await undo(page);
-});
-
 test("親からの線を消すと、配下ごと独立する", async ({ page }, info) => {
   const lines = page.locator(".world .edge");
   const before = await lines.count();
