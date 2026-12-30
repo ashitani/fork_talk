@@ -1,5 +1,5 @@
 export type NodeKind = "topic" | "claim" | "question" | "decision";
-/** 注目度。1 注目 / 0 ふつう / -1 薄く。付けたものだけが意味を持つ */
+/** 注目度。1 注目 / 0 ふつう / -1 微妙。付けたものだけが意味を持つ */
 export type Interest = -1 | 0 | 1;
 /** original: 元の会話 / bridge: 隙間の補完 / ai: AIの分岐 / manual: 手で追加 */
 export type Origin = "original" | "bridge" | "ai" | "manual";

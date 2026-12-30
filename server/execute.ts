@@ -77,7 +77,7 @@ export function run(db: Db, cmd: Command): Result {
     case "setInterest": {
       const { graph, node } = locate(db, cmd.id);
       db.prepare("UPDATE nodes SET interest = ? WHERE id = ?").run(cmd.interest, cmd.id);
-      return { label: `${quote(node.title)}を${{ [-1]: "薄く", 0: "ふつうに", 1: "注目に" }[cmd.interest]}`, mapId: graph.map.id, nodeId: null };
+      return { label: `${quote(node.title)}を${{ [-1]: "「微妙」に", 0: "「ふつう」に", 1: "「注目」に" }[cmd.interest]}`, mapId: graph.map.id, nodeId: null };
     }
     case "deleteNode": {
       const { graph, node, structure: s } = locate(db, cmd.id);

@@ -128,7 +128,7 @@ async function talkOrEdit(system: string, prompt: string, signal: AbortSignal, o
   }
 }
 
-const LEVEL: Record<string, Interest> = { 注目: 1, ふつう: 0, 薄く: -1 };
+const LEVEL: Record<string, Interest> = { 注目: 1, ふつう: 0, 微妙: -1 };
 export interface Marks { text: string; suggestion: Suggestion | null; interests: { id: number; interest: Interest }[] }
 const markAt = (text: string) => Math.min(...P.MARKS.map((m) => text.indexOf(m)).map((i) => (i < 0 ? Infinity : i)));
 

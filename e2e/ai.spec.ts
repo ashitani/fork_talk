@@ -348,16 +348,16 @@ test("注目度を付けると地図の見え方が変わり、もう一度押�
   await expect(level("注目")).toHaveAttribute("aria-pressed", "true");
   await expect(a.getByRole("img", { name: "注目" })).toBeVisible();
   await b.locator(".card").click();
-  await level("薄く").click();
+  await level("微妙").click();
   await expect(b).toHaveClass(/faint/);
   await idle(page);
   expect(await problems(page)).toEqual([]);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-注目度.png` });
-  await level("薄く").click();
+  await level("微妙").click();
   await expect(b).not.toHaveClass(/faint/);
   // 話して付ける
   await send(page, "これは面白い");
-  await expect(page.getByText("を注目にしました")).toBeVisible();
+  await expect(page.getByText("を「注目」にしました")).toBeVisible();
   await expect(b.getByRole("img", { name: "注目" })).toBeVisible();
   // 注目したノードまでの道すじだけを残して閉じる
   const count = page.getByTestId("count");

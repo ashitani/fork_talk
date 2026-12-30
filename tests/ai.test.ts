@@ -260,17 +260,17 @@ it("ほかのノードの会話をそのまま渡す。続けて話す間は同�
 it("注目度を付けられ、AIと書き出しにも伝わる。会話で評価すると付き、1回で戻せる", async () => {
   const level = (id: number) => graph().nodes.find((n) => n.id === id)!.interest;
   execute(db, { type: "setInterest", id: 7, interest: -1 });
-  expect(outline(graph())).toMatch(/#7 .+・薄く/);
+  expect(outline(graph())).toMatch(/#7 .+・微妙/);
   expect(await say(6, "これは面白い")).toBe("「これは面白い」への返事です。\n");
   expect([level(6), level(7)]).toEqual([1, -1]);
-  expect(ai.chatState(db, 6).messages.at(-1)!.text).toMatch(/への返事です。\n\n（「.+」を注目にしました）$/);
+  expect(ai.chatState(db, 6).messages.at(-1)!.text).toMatch(/への返事です。\n\n（「.+」を「注目」にしました）$/);
   await say(6, "これは面白い"); // もう付いていれば、何もしない
   expect(ai.chatState(db, 6).messages.at(-1)!.text).not.toContain("しました");
   const copy = importMap(db, exportMap(db, 1)).mapId;
   expect(getGraph(db, copy)!.nodes.filter((n) => n.interest).map((n) => n.interest)).toEqual([1, -1]);
   travel(db, "undo"); travel(db, "undo");
   expect([level(6), level(7)]).toEqual([0, -1]);
-  expect(ai.takeMarks('<interest node="6" level="薄く"/><interest node="7" level="変"/>')).toEqual({ text: "", suggestion: null, interests: [{ id: 6, interest: -1 }] });
+  expect(ai.takeMarks('<interest node="6" level="微妙"/><interest node="7" level="変"/>')).toEqual({ text: "", suggestion: null, interests: [{ id: 6, interest: -1 }] });
 });
 
 it("要旨の自動更新は、3回話してから。履歴に混ざらず、前に戻せて、手で書いた要旨は変えない", async () => {

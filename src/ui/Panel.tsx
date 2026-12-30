@@ -114,7 +114,7 @@ function NodePane({ graph, maps, node, run, ask, develop, summarize, busy, onCha
           <div className="line">
             <div className="name"><h2>{node.title}</h2><Tags node={node} />
               <span className="interest" role="group" aria-label="注目度">
-                {([[1, "注目", "関心のあるノード。AIの提案は、この方向を伸ばします"], [-1, "薄く", "関心の薄いノード。AIは、似た案を出さなくなります"]] as const).map(([v, name, note]) => (
+                {([[1, "注目", "関心のあるノード。AIの提案は、この方向を伸ばします"], [-1, "微妙", "関心の薄いノード。AIは、似た案を出さなくなります"]] as const).map(([v, name, note]) => (
                   <button key={v} aria-pressed={node.interest === v} title={node.interest === v ? "押すと、ふつうに戻ります" : note}
                     onClick={() => void run({ type: "setInterest", id: node.id, interest: node.interest === v ? 0 : v })}>{v === 1 && <Star />}{name}</button>
                 ))}
