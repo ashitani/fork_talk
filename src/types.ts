@@ -36,6 +36,10 @@ export interface Graph { map: MapInfo; nodes: GraphNode[]; edges: GraphEdge[]; g
 export interface Message { id: number; role: "user" | "assistant"; text: string }
 /** 話を広げてほしいときに送る言葉。ボタンも誘いも同じものを使う */
 export const WIDEN = "広げて";
+/** 注目したノードどうしの、次の一手。ボタンの名前と、送る言葉の終わり */
+export const COMPARE = [["見比べる", "を見比べて"], ["組み合わせる", "を組み合わせて"], ["1つに絞る", "から1つに絞って"]] as const;
+export const compareText = (titles: string[], end: string) => `${COMPARE_HEAD}${titles.map((t) => `「${t}」`).join("")}${end}`;
+export const COMPARE_HEAD = "注目した";
 
 /** 返事の下に添える、次の一手の誘い。split は並んだ選択肢をノードに分ける、widen は煮詰まった話を広げる */
 export type Suggestion = { kind: "split"; items: string[] } | { kind: "widen" };

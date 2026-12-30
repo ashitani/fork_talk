@@ -137,6 +137,7 @@ button.danger { background: var(--danger) !important; border-color: var(--danger
 .rule del { color: var(--soft); font-size: 14px; }
 .suggestion { font-size: 13px; line-height: 1.9; color: var(--soft); }
 .suggestion button { padding: 2px 9px; font-size: 13px; }
+.suggestion[role="group"] button { margin-left: 6px; }
 .suggestion small { display: block; font-size: 12px; line-height: 1.6; }
 .composer .chip { margin-right: auto; }
 .proposal small, .proposal p { color: var(--soft); font-size: 14px; }

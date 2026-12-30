@@ -312,3 +312,13 @@ it("返事を作っている途中で離れたら、終わってから要旨を�
   await last;
   expect(graph().nodes.find((n) => n.id === 6)!.gist).toBe("まとめ：会話3件、枝なし");
 });
+
+it("注目したノードから1つに決めると、ほかの注目が外れ、理由が親の要旨に残る。1回で戻せる", async () => {
+  const stars = () => graph().nodes.filter((n) => n.interest === 1).map((n) => n.id);
+  for (const id of [6, 7, 12]) execute(db, { type: "setInterest", id, interest: 1 });
+  await say(1, "7に決めた");
+  expect(stars()).toEqual([7]);
+  expect(graph().nodes.find((n) => n.id === 1)!.gist).toBe("これを選んだ。");
+  travel(db, "undo");
+  expect(stars()).toEqual([6, 7, 12]);
+});

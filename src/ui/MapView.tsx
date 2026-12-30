@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
-import { ALL_OPEN, below, close, closeAll, onlyStarred, open, reveal, visible, type Hidden } from "../layout/fold.ts";
+import { ALL_OPEN, below, close, closeAll, meeting, onlyStarred, open, reveal, visible, type Hidden } from "../layout/fold.ts";
 import { computeLayout, smooth, type Layout, type Point } from "../layout/layout.ts";
 import { buildStructure, type Structure } from "../layout/structure.ts";
 import { tween } from "../layout/tween.ts";
@@ -51,10 +51,12 @@ function useFold(full: Structure, mapId: number) {
   return [hidden, set] as const;
 }
 
-export function MapView({ graph, direction, selected, onVisible, onSelect, ref }: {
+export function MapView({ graph, direction, selected, onVisible, onSelect, onCompare, ref }: {
   graph: Graph; direction: Direction; selected: number | null;
   /** 出ているノードの数が変わった */
-  onVisible: (count: number) => void; onSelect: (id: number | null) => void; ref: Ref<MapHandle>;
+  onVisible: (count: number) => void; onSelect: (id: number | null) => void;
+  /** 注目したノードだけに絞った。id は、それらの共通の親 */
+  onCompare: (id: number) => void; ref: Ref<MapHandle>;
 }) {
   const full = useMemo(() => buildStructure(graph.nodes, graph.edges), [graph]);
   const [hidden, setHidden] = useFold(full, graph.map.id);
@@ -217,6 +219,14 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, ref }
     setHidden(next);
   };
   const foldAll = (next: Hidden) => { recenter(); fold(next); glide(); };
+  /** 注目だけに絞り、共通の親があれば、そこへ寄って会話を開く */
+  const onlyStars = () => {
+    foldAll(onlyStarred(full));
+    const at = meeting(full);
+    if (at === null) return;
+    pending.current = at; // 絞り終えたあとの描画で寄る
+    onCompare(at);
+  };
   const openNode = (id: number) => { setFocus(id); fold(open(full, hidden, id)); glide(); };
   const closeNode = (id: number) => {
     const next = close(full, hidden, id, selected);
@@ -399,7 +409,7 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, ref }
           <button onClick={() => foldAll(ALL_OPEN)}>全部開く</button>
           <button onClick={() => foldAll(closeAll(full))}>全部閉じる</button>
           <button disabled={!starred} title={starred ? "注目したノードと、そこまでの道すじだけを残して閉じます" : "ノードに注目を付けると使えます"}
-            onClick={() => foldAll(onlyStarred(full))}>注目だけ</button>
+            onClick={onlyStars}>注目だけ</button>
         </div>
         <div className="seg" role="group" aria-label="表示の大きさ">
           <button aria-label="縮小" onClick={() => stepScale(0.8)}>−</button>

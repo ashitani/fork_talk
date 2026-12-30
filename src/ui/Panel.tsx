@@ -19,6 +19,8 @@ interface Props {
   onClose: () => void; onSelect: (id: number) => void;
   run: (c: Command) => Promise<boolean>; ask: (a: Ask) => void;
   develop: (nodeId: number) => void; summarize: (nodeId: number, title: boolean) => void; approveGap: (g: Gap, develop: boolean) => void;
+  /** 注目したノードの見比べを誘っているノード */
+  comparing: number | null; onCompared: () => void;
   onChat: () => void; onLeave: (nodeId: number) => void; restoreGist: (nodeId: number) => void;
 }
 
@@ -79,12 +81,14 @@ function GapPane({ graph, gap, run, approveGap, busy }: Props & { gap: Gap }) {
   );
 }
 
-function NodePane({ graph, maps, node, run, ask, develop, summarize, busy, onChat, onLeave, restoreGist }: Props & { node: GraphNode }) {
+function NodePane({ graph, maps, node, run, ask, develop, summarize, busy, onChat, onLeave, restoreGist, comparing, onCompared }: Props & { node: GraphNode }) {
   const [editing, setEditing] = useState(false);
   /** 親からの線。消すと独立したノードになる */
   const line = graph.edges.find((e) => e.toId === node.id);
   const others = maps.filter((m) => m.id !== graph.map.id);
   const titleOf = (id: number) => graph.nodes.find((n) => n.id === id)!.title;
+
+  const stars = comparing === node.id ? graph.nodes.filter((n) => n.interest === 1).map((n) => n.title) : [];
 
   if (editing) {
     return (
@@ -109,7 +113,7 @@ function NodePane({ graph, maps, node, run, ask, develop, summarize, busy, onCha
   /** 要旨にまとめる中身があるか。真っすぐ続くノードは次の話なので数えない */
   const material = node.talks > 0 || graph.edges.some((e) => e.fromId === node.id && e.kind === "branch");
   return (
-    <Chat nodeId={node.id} onDone={onChat} onLeave={() => onLeave(node.id)} pinned={(
+    <Chat nodeId={node.id} stars={stars} onSay={onCompared} onDone={onChat} onLeave={() => onLeave(node.id)} pinned={(
         <div className="about">
           <div className="line">
             <div className="name"><h2>{node.title}</h2><Tags node={node} />

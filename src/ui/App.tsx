@@ -30,6 +30,8 @@ export function App() {
   const reveal = useRef<number | null>(null);
   /** スマートフォンの下部シートが開いているか */
   const [sheet, setSheet] = useState(false);
+  /** 注目したノードの見比べを誘っているノード。話すか、別のノードへ移ると消す */
+  const [comparing, setComparing] = useState<number | null>(null);
   const [busy, setBusy] = useState<string[]>([]);
   /** いま画面に出ている状態と、置き換えた回数。遅れて届いた古い答えを見分ける */
   const current = useRef<{ mapId: number | null; turn: number }>({ mapId: null, turn: 0 });
@@ -109,6 +111,8 @@ export function App() {
     return () => window.removeEventListener("keydown", key);
   }, [apply]);
 
+  useEffect(() => setComparing((at) => (at === selected ? at : null)), [selected]);
+
   const shown = useMemo(() => state && withGhosts(state.graph), [state]);
   if (!state || !shown) return error ? <p className="error" role="alert">{error}</p> : null;
   const { graph, maps } = state;
@@ -186,9 +190,9 @@ export function App() {
       {error && <p className="error" role="alert">{error}<button onClick={() => setError(null)}>閉じる</button></p>}
       <main>
         {graph.nodes.length
-          ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} onVisible={setVisible} onSelect={pick} />
+          ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} onVisible={setVisible} onSelect={pick} onCompare={(id) => { pick(id); setComparing(id); }} />
           : <div className="empty"><img src="/icon.svg" width="88" height="88" alt="" /><p>このマップにはまだノードがありません。</p><button className="primary" onClick={() => setAsk({ type: "add", parentId: null, relation: "branch" })}>最初のノードを追加</button></div>}
-        <Panel {...{ graph, maps, selected, busy, run, develop }} open={sheet} ask={setAsk}
+        <Panel {...{ graph, maps, selected, busy, run, develop, comparing }} onCompared={() => setComparing(null)} open={sheet} ask={setAsk}
           onClose={() => setSheet(false)} onSelect={select}
           summarize={(id, title) => void work("要旨をまとめています", () => api.summarize(id, title))}
           approveGap={(g, d) => void approveGap(g, d)} onChat={() => void refresh()}

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Command } from "../src/commands.ts";
-import { WIDEN, type ChatState, type Graph, type Interest, type Message, type RuleDraft, type Suggestion } from "../src/types.ts";
+import { COMPARE_HEAD, WIDEN, type ChatState, type Graph, type Interest, type Message, type RuleDraft, type Suggestion } from "../src/types.ts";
 import { askJson, askText } from "./claude.ts";
 import { boardNotes } from "./board.ts";
 import { getGraph, type Db } from "./db.ts";
@@ -83,7 +83,7 @@ export async function chat(db: Db, nodeId: number, text: string | null, onText: 
     const prompt = `${P.nodeContext(graph, nodeId)}\n\n${P.board(notes)}${P.ruleDrafts(drafts.get(nodeId) ?? [])}<conversation>\n${P.transcript(messagesOf(db, nodeId))}\n</conversation>\n\n最後の発言に答えてください。`;
     const said = messagesOf(db, nodeId).filter((m) => m.role === "user");
     const before = suggested.get(nodeId);
-    const resting = said.at(-1)!.text === WIDEN || (before !== undefined && said.length - before.said < SUGGEST_REST);
+    const resting = said.at(-1)!.text === WIDEN || said.at(-1)!.text.startsWith(COMPARE_HEAD) || (before !== undefined && said.length - before.said < SUGGEST_REST);
     const kinds = resting ? [] : (["split", "widen"] as const).filter((k) => said.length >= SUGGEST_FROM[k]);
     const invite = P.suggest(kinds, before?.suggestion.kind === "split" ? before.suggestion.items : []);
     const talked = await talkOrEdit(P.withTalks(P.withBoard(P.NODE_CHAT, notes), talksOf(db, graph, nodeId)), prompt + invite, job.stop.signal, (d) => { job.partial += d; onText(d); });

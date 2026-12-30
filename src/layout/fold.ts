@@ -35,9 +35,22 @@ export function reveal(s: Structure, hidden: Hidden, id: number): Hidden {
   for (let p = s.parent.get(id) ?? null; p !== null; p = s.parent.get(p) ?? null) path.push(p);
   return without(hidden, path);
 }
+export const starred = (s: Structure): GraphNode[] => [...s.nodes.values()].filter((n) => n.interest === 1);
+/** 注目したノードが2つ以上あるとき、それらを全部含む一番下のノード。独立した木に分かれていれば null */
+export function meeting(s: Structure): number | null {
+  const stars = starred(s);
+  if (stars.length < 2) return null;
+  const upward = (id: number) => {
+    const path: number[] = [];
+    for (let n: number | null = id; n !== null; n = s.parent.get(n) ?? null) path.push(n);
+    return path;
+  };
+  const paths = stars.map((n) => new Set(upward(n.id)));
+  return upward(stars[0].id).find((id) => paths.every((p) => p.has(id))) ?? null;
+}
 /** 注目したノードと、そこまでの道すじだけを残す */
 export const onlyStarred = (s: Structure): Hidden =>
-  [...s.nodes.values()].filter((n) => n.interest === 1).reduce((h, n) => reveal(s, h, n.id), closeAll(s));
+  starred(s).reduce((h, n) => reveal(s, h, n.id), closeAll(s));
 /** 閉じる。keep が配下にあれば、そこまでの道すじだけを残す。もう道すじしか残っていなければ、それも閉じる */
 export function close(s: Structure, hidden: Hidden, id: number, keep: number | null): Hidden {
   const all = below(s, id);

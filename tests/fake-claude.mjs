@@ -18,7 +18,7 @@ if (last.includes("失敗して")) {
   process.exit(1);
 }
 if (arg("--output-format") === "stream-json") {
-  const reply = /まとめて|壊れた|ルールは？|消して|ルールに足して|案を直して|ノードに分けて/.test(last) ? "<edit-map/>" : `「${last}」への返事です。${last.includes("ほかの会話は？") ? (system.split("<talks>\n")[1] ?? "なし").split("\n</talks>")[0] : ""}${last.includes("これは面白い") ? `\n<interest node="${prompt.match(/<selected_node>\n#(\d+)/)[1]}" level="注目"/>` : ""}${last.includes("案が三つ") ? '\n<suggest split="甲の案｜乙の案｜丙の案"/>' : last.includes("うーん") ? "\n<suggest widen/>" : ""}`;
+  const reply = /まとめて|壊れた|ルールは？|消して|ルールに足して|案を直して|ノードに分けて|に決めた/.test(last) ? "<edit-map/>" : `「${last}」への返事です。${last.includes("ほかの会話は？") ? (system.split("<talks>\n")[1] ?? "なし").split("\n</talks>")[0] : ""}${last.includes("これは面白い") ? `\n<interest node="${prompt.match(/<selected_node>\n#(\d+)/)[1]}" level="注目"/>` : ""}${last.includes("案が三つ") ? '\n<suggest split="甲の案｜乙の案｜丙の案"/>' : last.includes("うーん") ? "\n<suggest widen/>" : ""}`;
   if (last.includes("ゆっくり")) for (let i = 0; i < 100; i++) { delta("あ"); await wait(100); }
   for (const c of reply.match(/.{1,4}/gsu)) { delta(c); await wait(10); }
   out({ type: "result", is_error: false, result: reply });
@@ -46,6 +46,11 @@ function json() {
     const first = system.split("<map_rules>\n")[1]?.split("\n")[0] ?? null;
     if (last.includes("案を直して")) return { reply: "直しました。", operations: [], rules: [{ replaces: null, text: `直した案（${(prompt.split("<rule_drafts>")[1] ?? "").match(/^- /gm)?.length ?? 0}件から）` }] };
     return { reply: "案を出しました。", operations: [], rules: [{ replaces: first, text: "書き直したルール" }, { replaces: "存在しないルール", text: "- 新しい\nルール" }] };
+  }
+  if (last.includes("に決めた")) {
+    const [keep] = last.match(/\d+/g);
+    const stars = [...prompt.matchAll(/#(\d+) [^\n]*・注目/g)].map((m) => m[1]);
+    return { reply: "決めました。", operations: [...new Set(stars)].filter((n) => n !== keep).map((node) => op({ op: "setInterest", node, interest: 0 })).concat(op({ op: "updateNode", node: "1", gist: "これを選んだ。" })) };
   }
   if (last.includes("ルールは？")) return { reply: `守るルール：${system.split("<map_rules>\n")[1]?.split("\n</map_rules>")[0] ?? "なし"}`, operations: [] };
   if (last.includes("隙間")) return { reply: "探しました。", operations: [op({ op: "findGaps" })] };

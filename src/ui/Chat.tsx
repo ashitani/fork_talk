@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { WIDEN, type ChatState } from "../types.ts";
+import { COMPARE, WIDEN, compareText, type ChatState } from "../types.ts";
 import { api } from "./api.ts";
 import { keepDraft, readDraft } from "./drafts.ts";
 import { useComposerHeight } from "./useComposerHeight.ts";
@@ -9,8 +9,12 @@ import { useDictation } from "./useDictation.ts";
 const EDITED = "実行した操作：";
 
 /** nodeId ごとに key を変えて使う */
-export function Chat({ nodeId, pinned, onDone, onLeave }: {
+export function Chat({ nodeId, pinned, stars, onSay, onDone, onLeave }: {
   nodeId: number;
+  /** 見比べを誘う、注目したノードの見出し。誘わないときは空 */
+  stars: string[];
+  /** 何か話した */
+  onSay: () => void;
   /** 会話を送っても、いつも上に見せておくもの */
   pinned?: ReactNode;
   /** 返答が保存された */
@@ -58,8 +62,8 @@ export function Chat({ nodeId, pinned, onDone, onLeave }: {
   const waiting = sending || (state?.partial ?? null) !== null;
   useLayoutEffect(() => {
     const el = scroll.current;
-    if (el && (waiting || last)) el.scrollTop = el.scrollHeight;
-  }, [last?.id, state?.partial, waiting, state?.suggestion, state?.ruleDrafts]);
+    if (el && (waiting || last || stars.length)) el.scrollTop = el.scrollHeight;
+  }, [last?.id, state?.partial, waiting, state?.suggestion, state?.ruleDrafts, stars.length]);
 
   const say = async (text: string | null) => {
     if (waiting) return;
@@ -67,6 +71,7 @@ export function Chat({ nodeId, pinned, onDone, onLeave }: {
     setSending(true);
     voice.pause(300);
     talked.current = true;
+    onSay();
     if (text !== null) {
       setDraft("");
       setState((s) => s && { ...s, messages: [...s.messages, { id: -Date.now(), role: "user", text }] });
@@ -97,7 +102,12 @@ export function Chat({ nodeId, pinned, onDone, onLeave }: {
           {state && !state.messages.length && !waiting && <p className="hint">このノードの話題について、AIと会話できます。「今の話を2つの枝にして」のように、地図の変更も頼めます。地図全体の話は、一番上のノードでどうぞ。</p>}
           {state?.messages.map((m) => <p key={m.id} className={`msg ${m.role}`}>{m.text}</p>)}
           {waiting && <p className="msg assistant">{state?.partial || <span className="dots">考えています</span>}</p>}
-          {suggestion && !waiting && (
+          {stars.length > 1 && !waiting && (
+            <p className="suggestion" role="group" aria-label="注目したノード">
+              注目の{stars.length}つを{COMPARE.map(([name, end]) => <button key={name} title={stars.join("\n")} onClick={() => void say(compareText(stars, end))}>{name}</button>)}
+            </p>
+          )}
+          {suggestion && !waiting && stars.length < 2 && (
             <p className="suggestion">
               {suggestion.kind === "split"
                 ? <>いくつか選択肢が出てきました。<button title={suggestion.items.join("\n")} onClick={() => void say(`いま出てきた${suggestion.items.map((x) => `「${x}」`).join("")}を、それぞれノードに分けて`)}>ノードに分ける</button><small>{suggestion.items.join("／")}</small></>

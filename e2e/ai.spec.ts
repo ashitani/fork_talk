@@ -367,6 +367,23 @@ test("注目度を付けると地図の見え方が変わり、もう一度押�
   await expect(card(page, "置き場所の候補を試す")).toHaveCount(0);
   expect(await problems(page)).toEqual([]);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-注目だけ.png` });
+  // 共通の親の会話が開き、見比べを誘う。別のノードへ移ると消える
+  const offer = page.getByRole("group", { name: "注目したノード" });
+  const parent = page.locator(".about h2");
+  await expect(parent).toHaveText("日当たりで場所を選ぶ");
+  await expect(offer).toContainText("注目の2つを");
+  await expect(offer).toBeInViewport({ ratio: 1 });
+  await a.locator(".card").click();
+  await expect(offer).toHaveCount(0);
+  await card(page, "日当たりで場所を選ぶ").click();
+  await expect(parent).toHaveText("日当たりで場所を選ぶ");
+  await expect(offer).toHaveCount(0);
+  await press(page, "注目だけ");
+  await offer.getByRole("button", { name: "見比べる" }).click();
+  await expect(offer).toHaveCount(0);
+  await expect(page.locator(".msg.user").last()).toHaveText(/^注目した「.+」「.+」を見比べて$/);
+  await expect(page.locator(".msg.assistant").last()).toContainText("への返事です。");
+  await expect(page.getByRole("button", { name: "送信" })).toBeVisible();
   await press(page, "全部開く");
   await expect(count).toHaveText("ノード 17/17");
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "元に戻す" }).click();

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitWidths, type Widths } from "../src/layout/fit.ts";
-import { ALL_OPEN, close, closeAll, onlyStarred, open, reveal, same, visible, type Hidden } from "../src/layout/fold.ts";
+import { ALL_OPEN, close, closeAll, meeting, onlyStarred, open, reveal, same, visible, type Hidden } from "../src/layout/fold.ts";
 import { computeLayout, type Layout } from "../src/layout/layout.ts";
 import { buildStructure, type Structure } from "../src/layout/structure.ts";
 import { tween } from "../src/layout/tween.ts";
@@ -68,6 +68,17 @@ describe("開閉", () => {
     expect(shown(s, onlyStarred(s))).toEqual([1, 2, 6, 7, 8, 14, 16]);
     expect(shown(s, onlyStarred(star(14, 12)))).toEqual([1, 2, 6, 7, 8, 12, 14, 16]);
     expect(same(onlyStarred(star()), shut)).toBe(true);
+  });
+
+  it("注目したノードの共通の親は、全部を含む一番下のノード", () => {
+    const at = (cut: number[], ...ids: number[]) => meeting(buildStructure(
+      [...full.nodes.values()].map((n) => ({ ...n, interest: ids.includes(n.id) ? 1 as const : 0 as const })),
+      [...full.treeEdge.values()].filter((e) => !cut.includes(e.toId))));
+    expect(at([], 14)).toBeNull(); // 1つだけなら、比べるものがない
+    expect(at([], 12, 14)).toBe(2);
+    expect(at([], 12, 14, 1)).toBe(1);
+    expect(at([], 7, 9)).toBe(7); // 片方がもう片方の上にあるとき
+    expect(at([12], 12, 14)).toBeNull(); // 別々の木
   });
 
   it("間が隠れていても、見えている先祖から線をつなぐ", () => {
