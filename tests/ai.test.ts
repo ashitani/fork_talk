@@ -20,10 +20,10 @@ const ai = await import("../server/ai.ts");
 let db: Db;
 beforeEach(() => { db = openDb(":memory:"); seed(db); });
 const graph = () => getGraph(db, 1)!;
-const say = async (nodeId: number, text: string | null) => { let got = ""; await ai.chat(db, { nodeId }, text, (d) => { got += d; }); return got; };
+const say = async (nodeId: number, text: string | null) => { let got = ""; await ai.chat(db, nodeId, text, (d) => { got += d; }); return got; };
 
 it("会話を保存する。誘いは返事に混ぜず、続けては出さず、次に話すと消える", async () => {
-  const state = () => ai.chatState(db, { nodeId: 6 });
+  const state = () => ai.chatState(db, 6);
   expect(await say(6, "案が三つ")).toBe("「案が三つ」への返事です。\n"); // 印は流さない
   expect(state().suggestion).toBeNull(); // 話し始めたばかりなら誘わない
   await say(6, "案が三つ");
@@ -49,23 +49,23 @@ it("選択肢をまとめてノードに分け、1回で戻せる", async () => 
 
 it("ノードのチャットからも地図を変えられ、1回で戻せる", async () => {
   expect(await say(6, "操作の話をまとめて")).toBe(""); // 引き継ぎの印は見せない
-  expect(ai.chatState(db, { nodeId: 6 }).messages.at(-1)!.text).toContain("実行した操作：");
+  expect(ai.chatState(db, 6).messages.at(-1)!.text).toContain("実行した操作：");
   expect(graph().nodes).toHaveLength(18);
   expect(historyLabels(db).undo).toBe("チャットでの変更（3件）");
   travel(db, "undo");
   expect(graph().nodes).toHaveLength(17);
-  expect(ai.chatState(db, { nodeId: 6 }).messages).toHaveLength(2);
+  expect(ai.chatState(db, 6).messages).toHaveLength(2);
   await say(6, "壊れた依頼");
   expect(graph().nodes).toHaveLength(17);
-  expect(ai.chatState(db, { nodeId: 6 }).messages.at(-1)!.text).toContain("何も変えていません");
+  expect(ai.chatState(db, 6).messages.at(-1)!.text).toContain("何も変えていません");
 });
 
-it("ノードのチャットでそのノードを消すと、報告は全体チャットに残る", async () => {
+it("ノードのチャットでそのノードを消すと、報告は一番上のノードに残る", async () => {
   await say(12, "これを消して");
   expect(graph().nodes.some((n) => n.id === 12)).toBe(false);
-  expect(ai.chatState(db, { mapId: 1 }).messages.at(-1)!.text).toContain("消しました。");
+  expect(ai.chatState(db, 1).messages.at(-1)!.text).toMatch(/^「室内に照明は必要か」のチャットで頼まれた変更です。\n消しました。/);
   travel(db, "undo");
-  expect(ai.chatState(db, { nodeId: 12 }).messages).toHaveLength(1);
+  expect(ai.chatState(db, 12).messages).toHaveLength(1);
 });
 
 it("操作を戻してやり直しても、その間に増えた会話は消えない", async () => {
@@ -74,7 +74,7 @@ it("操作を戻してやり直しても、その間に増えた会話は消え�
   travel(db, "undo");
   expect(graph().nodes).toHaveLength(17);
   travel(db, "redo");
-  expect(ai.chatState(db, { nodeId: nodeId! }).messages).toHaveLength(2);
+  expect(ai.chatState(db, nodeId!).messages).toHaveLength(2);
 });
 
 it("要旨は会話と分かれたノードからまとめ、続きのノードは含めない。見出しは頼んだときだけ変わる", async () => {
@@ -102,17 +102,17 @@ it("切り分けを戻しても、後から変えた要旨は残る", async () =
 
 it("失敗したら発言は残り、答え直してもらえる", async () => {
   await expect(say(6, "失敗して")).rejects.toThrow("利用枠の上限に達しました");
-  expect(ai.chatState(db, { nodeId: 6 }).messages).toHaveLength(1);
+  expect(ai.chatState(db, 6).messages).toHaveLength(1);
   db.exec("UPDATE messages SET text = 'もう大丈夫'");
   await say(6, null);
-  expect(ai.chatState(db, { nodeId: 6 }).messages).toHaveLength(2);
+  expect(ai.chatState(db, 6).messages).toHaveLength(2);
 });
 
 it("途中で止めると、そこまでの文章が残る", async () => {
-  const p = ai.chat(db, { nodeId: 6 }, "ゆっくり", () => ai.stopChat({ nodeId: 6 }));
-  await expect(ai.chat(db, { nodeId: 6 }, "割り込み", () => {})).rejects.toThrow("まだ前の返答");
+  const p = ai.chat(db, 6, "ゆっくり", () => ai.stopChat(6));
+  await expect(ai.chat(db, 6, "割り込み", () => {})).rejects.toThrow("まだ前の返答");
   await p;
-  expect(ai.chatState(db, { nodeId: 6 }).messages.at(-1)!.text).toMatch(/^あ+$/);
+  expect(ai.chatState(db, 6).messages.at(-1)!.text).toMatch(/^あ+$/);
 });
 
 it("隙間の候補を出し、承認すると線の間に入り、却下すると消える", async () => {
@@ -142,25 +142,25 @@ it("AIの続きは AI 由来として、指定どおりにつながる", async (
   expect(g.edges.slice(-2).map((e) => [e.fromId, e.toId, e.kind])).toEqual([[15, r.nodeId, "branch"], [r.nodeId, made[1].id, "flow"]]);
 });
 
-it("全体チャットの操作は1回で全部戻せる。途中で失敗したら何も変えない", async () => {
-  await ai.chat(db, { mapId: 1 }, "まとめて", () => {});
+it("チャットからの操作は1回で全部戻せる。途中で失敗したら何も変えない", async () => {
+  await ai.chat(db, 1, "まとめて", () => {});
   let g = graph();
   const made = g.nodes.find((n) => n.title === "操作方法")!;
   expect(g.edges.find((e) => e.toId === 12)!.fromId).toBe(made.id);
   expect(g.chapters.some((c) => c.headId === made.id)).toBe(true);
-  expect(ai.chatState(db, { mapId: 1 }).messages.at(-1)!.text).toContain("実行した操作：");
+  expect(ai.chatState(db, 1).messages.at(-1)!.text).toContain("実行した操作：");
   travel(db, "undo");
   g = graph();
   expect([g.nodes.length, g.edges.find((e) => e.toId === 12)!.fromId, historyLabels(db).undo]).toEqual([17, 2, null]);
-  await ai.chat(db, { mapId: 1 }, "壊れた依頼", () => {});
+  await ai.chat(db, 1, "壊れた依頼", () => {});
   expect(graph().nodes).toHaveLength(17);
-  expect(ai.chatState(db, { mapId: 1 }).messages.at(-1)!.text).toContain("何も変えていません");
+  expect(ai.chatState(db, 1).messages.at(-1)!.text).toContain("何も変えていません");
 });
 
 it("チャットで線を消せる。合流でも親子の線でも、ノードと会話は残る", async () => {
   const lines = () => graph().edges.map((e) => `${e.fromId}-${e.toId}`);
-  const reply = () => ai.chatState(db, { mapId: 1 }).messages.at(-1)!.text;
-  const ask = (text: string) => ai.chat(db, { mapId: 1 }, text, () => {});
+  const reply = () => ai.chatState(db, 1).messages.at(-1)!.text;
+  const ask = (text: string) => ai.chat(db, 1, text, () => {});
   const before = lines();
   const merge = graph().edges.find((e) => e.kind === "merge")!;
   await ask(`${merge.toId}と${merge.fromId}の線を消して`); // 向きは問わない
@@ -179,7 +179,7 @@ it("チャットで線を消せる。合流でも親子の線でも、ノード�
 });
 
 it("マップ作りのルールをAIに渡す。書き換えるとすぐ効き、空にすれば渡さない", async () => {
-  const ask = async () => { await ai.chat(db, { mapId: 1 }, "ルールは？", () => {}); return ai.chatState(db, { mapId: 1 }).messages.at(-1)!.text; };
+  const ask = async () => { await ai.chat(db, 1, "ルールは？", () => {}); return ai.chatState(db, 1).messages.at(-1)!.text; };
   expect(await ask()).toBe(`守るルール：${readRules()}`); // まだ書いていなければ同梱のもの
   expect(readRules()).toContain("1つの階層は5個以下");
   writeRules("- 短く\n");
@@ -192,11 +192,11 @@ it("マップ作りのルールをAIに渡す。書き換えるとすぐ効き�
 
 it("チャットからルールの案を出し、決めるまで保存しない。似たルールは書き直す", async () => {
   writeRules("- 元のルール\n- 残るルール");
-  const at = { nodeId: 6 };
+  const at = 6;
   const state = () => ai.chatState(db, at);
   await say(6, "今の指摘をルールに足して");
   expect(state().ruleDrafts).toEqual([{ replaces: "元のルール", text: "書き直したルール" }, { replaces: null, text: "新しい ルール" }]);
-  expect(ai.chatState(db, { mapId: 1 }).ruleDrafts).toEqual([]);
+  expect(ai.chatState(db, 1).ruleDrafts).toEqual([]); // 別のノードには出ない
   expect(readRules()).toBe("- 元のルール\n- 残るルール");
   await say(6, "ふつうの話"); // 案は、別の話をしても残る
   ai.decideRules(db, at, true);
@@ -236,10 +236,11 @@ it("書き出して読み込むと同じ中身の新しいマップになる。M
   expect(() => importMap(db, { ...data, edges: [{ fromId: 1, toId: 999, kind: "flow", label: "" }] })).toThrow("存在しないノード");
 });
 
-it("AIに渡す文脈は、選んだノードは要旨まで、離れたノードは見出しだけ", () => {
+it("AIに渡す文脈は、地図の形と全ノードの要旨、選んだノードとそこまでの流れ", () => {
   const g = graph();
   const c = nodeContext(g, 13);
-  expect(c).toContain(g.nodes.find((n) => n.id === 13)!.gist);
-  expect(c).not.toContain(g.nodes.find((n) => n.id === 12)!.gist);
+  for (const n of g.nodes) expect(c).toContain(n.gist);
+  expect(c.match(/<path[^>]*>\n(.+)\n<\/path>/)![1]).toMatch(/^#1 .+ → #2 /);
+  expect(c).toMatch(/<selected_node>\n#13 /);
   expect(outline(g).match(/^ *#\d+/gm)).toHaveLength(17);
 });

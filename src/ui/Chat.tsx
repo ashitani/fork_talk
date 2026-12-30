@@ -1,13 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { WIDEN, type ChatState } from "../types.ts";
-import { api, type Target } from "./api.ts";
+import { api } from "./api.ts";
 import { keepDraft, readDraft } from "./drafts.ts";
 import { useComposerHeight } from "./useComposerHeight.ts";
 import { useDictation } from "./useDictation.ts";
 
-/** target ごとに key を変えて使う */
-export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }: {
-  target: Target; empty: string; placeholder: string; chips?: string[];
+/** チャットから地図を変えたときの返事に入る言葉。server/ai.ts の editReply が書く */
+const EDITED = "実行した操作：";
+
+/** nodeId ごとに key を変えて使う */
+export function Chat({ nodeId, pinned, onDone }: {
+  nodeId: number;
   /** 会話を送っても、いつも上に見せておくもの */
   pinned?: ReactNode;
   /** 返答が保存された */
@@ -16,8 +19,8 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }:
   const [state, setState] = useState<ChatState | null>(null);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [draft, show] = useState(() => readDraft(target));
-  const setDraft = (text: string) => { keepDraft(target, text); show(text); };
+  const [draft, show] = useState(() => readDraft(nodeId));
+  const setDraft = (text: string) => { keepDraft(nodeId, text); show(text); };
   const voice = useDictation(draft, setDraft, setError);
   const alive = useRef(true);
   const scroll = useRef<HTMLDivElement>(null);
@@ -27,7 +30,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }:
   done.current = onDone;
 
   const load = async () => {
-    const next = await api.chat(target);
+    const next = await api.chat(nodeId);
     if (alive.current) setState(next);
     return next;
   };
@@ -63,7 +66,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }:
       setState((s) => s && { ...s, messages: [...s.messages, { id: -Date.now(), role: "user", text }] });
     }
     try {
-      await api.say(target, text, (e) => {
+      await api.say(nodeId, text, (e) => {
         if (e.delta && alive.current) setState((s) => s && { ...s, partial: (s.partial ?? "") + e.delta });
         if (e.done) { if (alive.current) setSending(false); void load().catch(() => {}); done.current(); }
       });
@@ -76,9 +79,8 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }:
     }
   };
   const suggestion = state?.suggestion;
-  const decideRules = (accept: boolean) => api.decideRules(target, accept)
+  const decideRules = (accept: boolean) => api.decideRules(nodeId, accept)
     .then((next) => { if (alive.current) setState(next); }, (e: Error) => { if (alive.current) setError(e.message); });
-  const chipButtons = chips.map((c) => <button key={c} type="button" disabled={waiting} onClick={() => void say(c)}>{c}</button>);
   const submit = () => { if (draft.trim()) void say(draft.trim()); };
 
   return (
@@ -86,7 +88,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }:
       {pinned}
       <div className="scroll" ref={scroll}>
         <div className="chat" aria-live="polite">
-          {state && !state.messages.length && !waiting && <p className="hint">{empty}</p>}
+          {state && !state.messages.length && !waiting && <p className="hint">このノードの話題について、AIと会話できます。「今の話を2つの枝にして」のように、地図の変更も頼めます。地図全体の話は、一番上のノードでどうぞ。</p>}
           {state?.messages.map((m) => <p key={m.id} className={`msg ${m.role}`}>{m.text}</p>)}
           {waiting && <p className="msg assistant">{state?.partial || <span className="dots">考えています</span>}</p>}
           {suggestion && !waiting && (
@@ -112,6 +114,9 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }:
               </div>
             </section>
           )}
+          {last?.role === "assistant" && last.text.includes(EDITED) && !state?.ruleDrafts.length && !waiting && (
+            <p className="suggestion"><button title="ここまでの直し方から、マップ作りのルールの案を作ります" onClick={() => void say("今の指摘をルールに足して")}>今の指摘をルールに足す</button></p>
+          )}
           {error && <p className="chat-error" role="alert">{error}</p>}
           {!waiting && last?.role === "user" && <button onClick={() => void say(null)}>もう一度答えてもらう</button>}
         </div>
@@ -119,8 +124,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }:
       <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="grip" aria-label="入力欄の高さ"
           title="上下に動かすと高さが変わります。ダブルクリックで自動に戻ります" {...handle} />
-        {chips.length > 1 && <div className="row">{chipButtons}</div>}
-        <textarea ref={box} aria-label="メッセージ" placeholder={voice.ready ? "話してください…" : voice.listening ? "マイクを準備しています…" : placeholder} value={draft} onChange={(e) => { voice.pause(1000); setDraft(e.target.value); }}
+        <textarea ref={box} aria-label="メッセージ" placeholder={voice.ready ? "話してください…" : voice.listening ? "マイクを準備しています…" : "このノードについて話す"} value={draft} onChange={(e) => { voice.pause(1000); setDraft(e.target.value); }}
           onCompositionStart={() => { voice.composing.current = true; }} onCompositionEnd={() => { voice.composing.current = false; }}
           onKeyDown={(e) => {
             // 日本語の変換を確定する Enter では送らない（Safari は keyCode 229 で届く）
@@ -129,8 +133,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }:
             submit();
           }} />
         <div className="line">
-          {/* 1つだけなら行を増やさず、会話の見える範囲を減らさない */}
-          {chips.length === 1 && <span className="chip">{chipButtons}</span>}
+          <button className="chip" type="button" disabled={waiting} onClick={() => void say(WIDEN)}>{WIDEN}</button>
           {voice.devices.length > 0 && (
             <label className="mics">マイク
               <select aria-label="マイク" value={voice.devices.some((d) => d.id === voice.chosen) ? voice.chosen : ""} onChange={(e) => voice.choose(e.target.value)}>
@@ -149,7 +152,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }:
             </button>
           )}
           {waiting
-            ? <button type="button" onClick={() => void api.stop(target).catch(() => {})}>停止</button>
+            ? <button type="button" onClick={() => void api.stop(nodeId).catch(() => {})}>停止</button>
             : <button className="primary" disabled={!draft.trim()}>送信</button>}
         </div>
       </form>

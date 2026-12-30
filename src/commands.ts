@@ -7,7 +7,7 @@ const gist = z.string().trim().max(20000);
 const mapTitle = z.string().trim().min(1, "マップ名を入れてください").max(100);
 const kind = z.enum(["topic", "claim", "question", "decision"]);
 
-/** 画面からも、のちの全体チャットからも使う編集操作。すべて「元に戻す」の対象になる */
+/** 画面からもチャットからも使う編集操作。すべて「元に戻す」の対象になる */
 export const Command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("addNode"), mapId: id, parentId: id.nullable(), relation: z.enum(["flow", "branch"]), title, gist, kind }),
   z.object({ type: z.literal("updateNode"), id, title, gist, kind }),

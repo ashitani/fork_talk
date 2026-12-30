@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
-import { below, close, closeAll, open, reveal, same, upTo, visible, type Hidden } from "../layout/fold.ts";
+import { ALL_OPEN, below, close, closeAll, open, reveal, visible, type Hidden } from "../layout/fold.ts";
 import { computeLayout, smooth, type Layout, type Point } from "../layout/layout.ts";
 import { buildStructure, type Structure } from "../layout/structure.ts";
 import { tween } from "../layout/tween.ts";
@@ -7,10 +7,7 @@ import type { Direction, Graph } from "../types.ts";
 import { Face } from "./Card.tsx";
 import { useSizes } from "./useSizes.tsx";
 
-/** 抽象度の段階。0 大枠 / 1 流れ / 2 すべて */
-export type Tier = 0 | 1 | 2;
-export interface MapHandle { showTier(tier: Tier): void; show(id: number): void }
-export interface MapStatus { tier: Tier | null; visible: number }
+export interface MapHandle { show(id: number): void }
 
 const EDGE_MARGIN = 32;
 const SCALE_MIN = 0.15;
@@ -31,7 +28,7 @@ interface Sim {
   glide: { from: Point; to: Point | null; scale: [number, number]; t: number } | null;
 }
 
-/** 開閉の状態。マップごとにブラウザに覚えておく。覚えがなければ全部閉じた状態から始める */
+/** 開閉の状態。マップごとにブラウザに覚えておく。覚えがなければ全部開いた状態から始める */
 function useFold(full: Structure, mapId: number) {
   const key = `fork-talk.fold.map${mapId}`;
   const [stored, set] = useState<Hidden>(() => {
@@ -39,7 +36,7 @@ function useFold(full: Structure, mapId: number) {
       const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
       if (Array.isArray(saved)) return new Set(saved as number[]);
     } catch { /* 壊れていたら最初から */ }
-    return closeAll(full);
+    return ALL_OPEN;
   });
   // 消えたノードと、編集で根になったノードは除く
   const hidden: Hidden = useMemo(() => new Set([...stored].filter((id) => full.nodes.has(id) && full.parent.get(id) !== null)), [stored, full]);
@@ -54,11 +51,12 @@ function useFold(full: Structure, mapId: number) {
   return [hidden, set] as const;
 }
 
-export function MapView({ graph, direction, selected, linking, onStatus, onSelect, ref }: {
+export function MapView({ graph, direction, selected, linking, onVisible, onSelect, ref }: {
   graph: Graph; direction: Direction; selected: number | null;
   /** 合流先を選んでいる最中。押しても開かない */
   linking: boolean;
-  onStatus: (s: MapStatus) => void; onSelect: (id: number | null) => void; ref: Ref<MapHandle>;
+  /** 出ているノードの数が変わった */
+  onVisible: (count: number) => void; onSelect: (id: number | null) => void; ref: Ref<MapHandle>;
 }) {
   const full = useMemo(() => buildStructure(graph.nodes, graph.edges, graph.chapters), [graph]);
   const [hidden, setHidden] = useFold(full, graph.map.id);
@@ -242,7 +240,7 @@ export function MapView({ graph, direction, selected, linking, onStatus, onSelec
     glide();
   };
   useEffect(seek);
-  useImperativeHandle(ref, () => ({ showTier: (tier) => foldAll(upTo(full, tier)), show: (id) => { pending.current = id; seek(); } }));
+  useImperativeHandle(ref, () => ({ show: (id) => { pending.current = id; seek(); } }));
 
   /** ピンチ。手元の一点を動かさずに拡大・縮小する */
   const pinchBy = (ratio: number, x: number, y: number) => {
@@ -344,10 +342,9 @@ export function MapView({ graph, direction, selected, linking, onStatus, onSelec
   };
   const shownKids = (id: number) => full.children.get(id)!.filter((c) => !hidden.has(c));
 
-  // ヘッダーの表示
+  // ヘッダーに出す
   const count = [...structure.nodes.keys()].filter((id) => id > 0).length;
-  const tier = useMemo(() => ([2, 1, 0] as const).find((t) => same(hidden, upTo(full, t))) ?? null, [hidden, full]);
-  useEffect(() => onStatus({ tier, visible: count }), [tier, count, onStatus]);
+  useEffect(() => onVisible(count), [count, onVisible]);
 
   const shown = live.current;
   return (
@@ -400,7 +397,7 @@ export function MapView({ graph, direction, selected, linking, onStatus, onSelec
       )}
       <div className="tools" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
         <div className="seg" role="group" aria-label="開閉">
-          <button onClick={() => foldAll(upTo(full, 2))}>全部開く</button>
+          <button onClick={() => foldAll(ALL_OPEN)}>全部開く</button>
           <button onClick={() => foldAll(closeAll(full))}>全部閉じる</button>
         </div>
         <div className="seg" role="group" aria-label="表示の大きさ">

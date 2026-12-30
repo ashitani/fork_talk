@@ -1,8 +1,6 @@
 import type { Command, Snapshot } from "../commands.ts";
 import type { ChatState } from "../types.ts";
 
-export type Target = { nodeId: number } | { mapId: number };
-
 async function send(url: string, body?: unknown): Promise<Response> {
   const res = await fetch(url, body === undefined ? undefined : {
     method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body),
@@ -25,13 +23,13 @@ export const api = {
   gaps: (mapId: number) => request("/api/gaps", { mapId }),
   rules: () => request<{ text: string }>("/api/rules"),
   saveRules: (text: string) => request<{ text: string }>("/api/rules", { text }),
-  decideRules: (target: Target, accept: boolean) => request<ChatState>("/api/rules/decide", { target, accept }),
+  decideRules: (nodeId: number, accept: boolean) => request<ChatState>("/api/rules/decide", { nodeId, accept }),
   importMap: (data: unknown) => request("/api/import", data),
-  chat: (t: Target) => request<ChatState>("nodeId" in t ? `/api/chat?node=${t.nodeId}` : `/api/chat?map=${t.mapId}`),
-  stop: (t: Target) => request<object>("/api/chat/stop", t),
+  chat: (nodeId: number) => request<ChatState>(`/api/chat?node=${nodeId}`),
+  stop: (nodeId: number) => request<object>("/api/chat/stop", { nodeId }),
   /** 返答を受け取りながら on を呼ぶ */
-  async say(target: Target, text: string | null, on: (e: { delta?: string; done?: true }) => void) {
-    const reader = (await send("/api/chat", { target, text })).body!.pipeThrough(new TextDecoderStream()).getReader();
+  async say(nodeId: number, text: string | null, on: (e: { delta?: string; done?: true }) => void) {
+    const reader = (await send("/api/chat", { nodeId, text })).body!.pipeThrough(new TextDecoderStream()).getReader();
     let rest = "";
     for (;;) {
       const { value, done } = await reader.read();

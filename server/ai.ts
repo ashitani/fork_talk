@@ -17,93 +17,86 @@ const SUGGEST_REST = 4;
 /** 誘うのに最低限いる、本人の発言の回数 */
 const SUGGEST_FROM = { split: 2, widen: 4 };
 
-export type Target = { nodeId: number } | { mapId: number };
-const keyOf = (t: Target) => ("nodeId" in t ? `node${t.nodeId}` : `map${t.mapId}`);
-/** 確認を待っているルールの案。チャットごとに最新の1回分だけを持ち、サーバーを止めると消える */
-const drafts = new Map<string, RuleDraft[]>();
-/** チャットごとの、最後に出した誘い。said はそのときの本人の発言の回数 */
-const suggested = new Map<string, { suggestion: Suggestion; messageId: number; said: number }>();
-const active = new Map<string, { partial: string; stop: AbortController }>();
+/** どれもノードの番号ごとに持ち、サーバーを止めると消える。drafts は確認を待っているルールの案で、最新の1回分だけ */
+const drafts = new Map<number, RuleDraft[]>();
+/** 最後に出した誘い。said はそのときの本人の発言の回数 */
+const suggested = new Map<number, { suggestion: Suggestion; messageId: number; said: number }>();
+const active = new Map<number, { partial: string; stop: AbortController }>();
 
 const graphOf = (db: Db, mapId: number): Graph => {
   const g = getGraph(db, mapId);
   if (!g) throw new UserError("マップが見つかりません");
   return g;
 };
-const mapIdOf = (db: Db, t: Target) => ("nodeId" in t ? locate(db, t.nodeId).graph.map.id : graphOf(db, t.mapId).map.id);
 
-function messagesOf(db: Db, t: Target): Message[] {
-  return ("nodeId" in t
-    ? db.prepare("SELECT id, role, text FROM messages WHERE node_id = ? ORDER BY id").all(t.nodeId)
-    : db.prepare("SELECT id, role, text FROM messages WHERE map_id = ? AND node_id IS NULL ORDER BY id").all(t.mapId)) as Message[];
-}
-function say(db: Db, t: Target, role: Message["role"], text: string) {
-  db.prepare("INSERT INTO messages (map_id, node_id, role, text) VALUES (?, ?, ?, ?)").run(mapIdOf(db, t), "nodeId" in t ? t.nodeId : null, role, text);
+const messagesOf = (db: Db, nodeId: number) =>
+  db.prepare("SELECT id, role, text FROM messages WHERE node_id = ? ORDER BY id").all(nodeId) as Message[];
+function say(db: Db, nodeId: number, role: Message["role"], text: string) {
+  db.prepare("INSERT INTO messages (map_id, node_id, role, text) VALUES (?, ?, ?, ?)").run(locate(db, nodeId).graph.map.id, nodeId, role, text);
 }
 
-export function chatState(db: Db, t: Target): ChatState {
-  mapIdOf(db, t);
-  const messages = messagesOf(db, t);
-  const last = suggested.get(keyOf(t));
+export function chatState(db: Db, nodeId: number): ChatState {
+  locate(db, nodeId);
+  const messages = messagesOf(db, nodeId);
+  const last = suggested.get(nodeId);
   return {
-    messages, partial: active.get(keyOf(t))?.partial ?? null, ruleDrafts: drafts.get(keyOf(t)) ?? [],
+    messages, partial: active.get(nodeId)?.partial ?? null, ruleDrafts: drafts.get(nodeId) ?? [],
     suggestion: last && last.messageId === messages.at(-1)?.id ? last.suggestion : null,
   };
 }
 
 /** ルールの案を採用するか見送る。採用したら会話にも残し、AIにも決まったことが伝わるようにする */
-export function decideRules(db: Db, t: Target, accept: boolean) {
-  const list = drafts.get(keyOf(t));
+export function decideRules(db: Db, nodeId: number, accept: boolean) {
+  const list = drafts.get(nodeId);
   if (!list) throw new UserError("この案はもう処理されています");
   if (accept) {
     applyDrafts(list);
-    say(db, t, "assistant", `マップ作りのルールに入れました。\n${list.map((d) => `・${d.text}`).join("\n")}`);
+    say(db, nodeId, "assistant", `マップ作りのルールに入れました。\n${list.map((d) => `・${d.text}`).join("\n")}`);
   }
-  drafts.delete(keyOf(t));
+  drafts.delete(nodeId);
 }
 
-export function stopChat(t: Target) {
-  active.get(keyOf(t))?.stop.abort();
+export function stopChat(nodeId: number) {
+  active.get(nodeId)?.stop.abort();
 }
 
 /**
  * 発言を保存して返答を作る。text が null なら、返答のない最後の発言に答え直す。
  * 画面を離れても最後まで作って保存する。
  */
-export async function chat(db: Db, t: Target, text: string | null, onText: (delta: string) => void): Promise<void> {
-  const key = keyOf(t);
-  mapIdOf(db, t);
-  if (active.has(key)) throw new UserError("まだ前の返答を作っています");
-  if (text !== null) say(db, t, "user", text);
-  if (messagesOf(db, t).at(-1)?.role !== "user") throw new UserError("答える発言がありません");
+export async function chat(db: Db, nodeId: number, text: string | null, onText: (delta: string) => void): Promise<void> {
+  locate(db, nodeId);
+  if (active.has(nodeId)) throw new UserError("まだ前の返答を作っています");
+  if (text !== null) say(db, nodeId, "user", text);
+  if (messagesOf(db, nodeId).at(-1)?.role !== "user") throw new UserError("答える発言がありません");
   const job = { partial: "", stop: new AbortController() };
-  active.set(key, job);
+  active.set(nodeId, job);
   try {
-    if ("nodeId" in t) {
-      const { graph } = locate(db, t.nodeId);
-      const notes = boardNotes(db, graph.map.id);
-      const prompt = `${P.nodeContext(graph, t.nodeId)}\n\n${P.board(notes)}${P.ruleDrafts(drafts.get(key) ?? [])}<conversation>\n${P.transcript(messagesOf(db, t))}\n</conversation>\n\n最後の発言に答えてください。`;
-      const said = messagesOf(db, t).filter((m) => m.role === "user");
-      const before = suggested.get(key);
-      const resting = said.at(-1)!.text === WIDEN || (before !== undefined && said.length - before.said < SUGGEST_REST);
-      const kinds = resting ? [] : (["split", "widen"] as const).filter((k) => said.length >= SUGGEST_FROM[k]);
-      const system = P.withBoard(P.NODE_CHAT, notes) + P.suggest(kinds, before?.suggestion.kind === "split" ? before.suggestion.items : []);
-      const talked = await talkOrEdit(system, prompt, job.stop.signal, (d) => { job.partial += d; onText(d); });
-      const { text: reply, suggestion } = talked === null
-        ? { text: await editReply(db, graph.map.id, job.stop.signal, t.nodeId), suggestion: null } : takeSuggestion(talked);
-      // 頼まれてこのノード自体を消したときは、報告を全体チャットに残す
-      const gone = !db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(t.nodeId);
-      say(db, gone ? { mapId: graph.map.id } : t, "assistant", reply);
-      if (suggestion && kinds.includes(suggestion.kind)) suggested.set(key, { suggestion, messageId: messagesOf(db, t).at(-1)!.id, said: said.length });
-    } else {
-      say(db, t, "assistant", await editReply(db, t.mapId, job.stop.signal));
+    const { graph, node } = locate(db, nodeId);
+    const notes = boardNotes(db, graph.map.id);
+    const prompt = `${P.nodeContext(graph, nodeId)}\n\n${P.board(notes)}${P.ruleDrafts(drafts.get(nodeId) ?? [])}<conversation>\n${P.transcript(messagesOf(db, nodeId))}\n</conversation>\n\n最後の発言に答えてください。`;
+    const said = messagesOf(db, nodeId).filter((m) => m.role === "user");
+    const before = suggested.get(nodeId);
+    const resting = said.at(-1)!.text === WIDEN || (before !== undefined && said.length - before.said < SUGGEST_REST);
+    const kinds = resting ? [] : (["split", "widen"] as const).filter((k) => said.length >= SUGGEST_FROM[k]);
+    const system = P.withBoard(P.NODE_CHAT, notes) + P.suggest(kinds, before?.suggestion.kind === "split" ? before.suggestion.items : []);
+    const talked = await talkOrEdit(system, prompt, job.stop.signal, (d) => { job.partial += d; onText(d); });
+    const { text: reply, suggestion } = talked === null
+      ? { text: await editReply(db, nodeId, job.stop.signal), suggestion: null } : takeSuggestion(talked);
+    if (!db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(nodeId)) {
+      // 頼まれてこのノード自体を消したときは、報告を一番上のノードに残す
+      const top = talked === null ? P.structureOf(graphOf(db, graph.map.id)).roots[0] : undefined;
+      if (top !== undefined) say(db, top, "assistant", `${quote(node.title)}のチャットで頼まれた変更です。\n${reply}`);
+      return;
     }
+    say(db, nodeId, "assistant", reply);
+    if (suggestion && kinds.includes(suggestion.kind)) suggested.set(nodeId, { suggestion, messageId: messagesOf(db, nodeId).at(-1)!.id, said: said.length });
   } catch (e) {
     if (!job.stop.signal.aborted) throw e;
     // 止めたときは、そこまでの文章を残す
-    say(db, t, "assistant", job.partial.trim() || "（停止しました）");
+    say(db, nodeId, "assistant", job.partial.trim() || "（停止しました）");
   } finally {
-    active.delete(key);
+    active.delete(nodeId);
   }
 }
 
@@ -158,14 +151,14 @@ function withoutMark(onText: (delta: string) => void) {
 /** 会話と、枝分かれした先の内容から、要旨を書き直す（元に戻せる）。title が true なら見出しも */
 export async function summarize(db: Db, nodeId: number, title: boolean): Promise<Result> {
   const { graph, node, structure: s } = locate(db, nodeId);
-  const talk = messagesOf(db, { nodeId });
+  const talk = messagesOf(db, nodeId);
   // 真っすぐ続くノードは次の話なので含めない。章の頭だけは、章の全体をまとめる
   const branches = s.children.get(nodeId)!.filter((c) => s.treeEdge.get(c)!.kind === "branch");
   const under = s.chapters.has(nodeId) ? chapterMembers(s, nodeId) : branches.flatMap((c) => subtree(s, c));
   if (!talk.length && !under.length) throw new UserError("まとめる会話も、分かれたノードもまだありません");
   const describe = (id: number) => {
     const n = s.nodes.get(id)!;
-    const said = P.transcript(messagesOf(db, { nodeId: id })).slice(-2000);
+    const said = P.transcript(messagesOf(db, id)).slice(-2000);
     return `#${id} ${n.title}\n${n.gist}${said ? `\n会話の終わりの部分:\n${said}` : ""}`;
   };
   const prompt = [
@@ -187,7 +180,7 @@ export async function summarize(db: Db, nodeId: number, title: boolean): Promise
 /** 指示に沿った続きを AI の分岐として作る */
 export async function branch(db: Db, nodeId: number, instruction: string): Promise<Result> {
   const { graph } = locate(db, nodeId);
-  const messages = messagesOf(db, { nodeId });
+  const messages = messagesOf(db, nodeId);
   const r = await askJson({
     system: P.withRules(P.BRANCH, readRules()), effort: "medium",
     prompt: `${P.nodeContext(graph, nodeId)}\n\n${messages.length ? `<conversation>\n${P.transcript(messages)}\n</conversation>\n\n` : ""}指示：${instruction || "このノードの続きとして、次に考えるべきことを出してください。"}`,
@@ -217,7 +210,7 @@ export async function findGaps(db: Db, mapId: number, signal?: AbortSignal): Pro
   const rejected = db.prepare("SELECT from_id AS f, to_id AS t, title FROM gaps WHERE map_id = ? AND status = 'dismissed'").all(mapId) as { f: number; t: number; title: string }[];
   const r = await askJson({
     system: P.GAPS, effort: "medium", signal,
-    prompt: `${P.outline(graph, s)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>\n\n<links>\n${links.map((e) => `${e.fromId} → ${e.toId}${e.label ? `（${e.label}）` : ""}`).join("\n")}\n</links>\n\n<rejected>\n${rejected.map((x) => `${x.f} → ${x.t}: ${x.title}`).join("\n")}\n</rejected>`,
+    prompt: `${P.outline(graph, s)}\n\n${P.gists(graph)}\n\n<links>\n${links.map((e) => `${e.fromId} → ${e.toId}${e.label ? `（${e.label}）` : ""}`).join("\n")}\n</links>\n\n<rejected>\n${rejected.map((x) => `${x.f} → ${x.t}: ${x.title}`).join("\n")}\n</rejected>`,
   }, z.object({ gaps: z.array(z.object({ from: z.number().int(), to: z.number().int(), title: z.string(), gist: z.string(), reason: z.string() })) }));
   const open = new Set(links.map((e) => `${e.fromId}-${e.toId}`));
   let found = 0;
@@ -240,14 +233,14 @@ const Operation = z.object({
   title: z.string().nullable(), gist: z.string().nullable(), kind: Kind.nullable(), relation: Relation.nullable(),
 });
 
-/** 地図の変更の依頼に応える。AI が並べた操作を検証し、まとめて 1 回分として実行する。nodeId はノードのチャットで頼まれたとき */
-async function editReply(db: Db, mapId: number, signal: AbortSignal, nodeId?: number): Promise<string> {
-  const key = keyOf(nodeId ? { nodeId } : { mapId });
-  const graph = graphOf(db, mapId);
+/** 地図の変更の依頼に応える。AI が並べた操作を検証し、まとめて 1 回分として実行する */
+async function editReply(db: Db, nodeId: number, signal: AbortSignal): Promise<string> {
+  const { graph } = locate(db, nodeId);
+  const mapId = graph.map.id;
   const notes = boardNotes(db, mapId);
   const r = await askJson({
-    system: P.withBoard(P.withRules(nodeId ? P.NODE_EDIT : P.GLOBAL, readRules()), notes), effort: "medium", signal,
-    prompt: `${nodeId ? P.nodeContext(graph, nodeId) : P.outline(graph)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>\n\n${P.board(notes)}${P.ruleDrafts(drafts.get(key) ?? [])}<conversation>\n${P.transcript(messagesOf(db, nodeId ? { nodeId } : { mapId }))}\n</conversation>\n\n最後の依頼に応えてください。`,
+    system: P.withBoard(P.withRules(P.EDIT_MAP, readRules()), notes), effort: "medium", signal,
+    prompt: `${P.nodeContext(graph, nodeId)}\n\n${P.board(notes)}${P.ruleDrafts(drafts.get(nodeId) ?? [])}<conversation>\n${P.transcript(messagesOf(db, nodeId))}\n</conversation>\n\n最後の依頼に応えてください。`,
   }, z.object({ reply: z.string(), operations: z.array(Operation), rules: z.array(z.object({ replaces: z.string().nullable(), text: z.string() })) }));
 
   const edits = r.operations.filter((o) => o.op !== "findGaps");
@@ -256,7 +249,7 @@ async function editReply(db: Db, mapId: number, signal: AbortSignal, nodeId?: nu
     try {
       const done = record(db, () => {
         const labels = applyOperations(db, mapId, edits);
-        return { label: `${nodeId ? "チャットでの変更" : "全体チャットの整理"}（${labels.length}件）`, mapId, labels };
+        return { label: `チャットでの変更（${labels.length}件）`, mapId, labels };
       });
       reply += `\n\n実行した操作：\n${done.labels.map((l) => `・${l}`).join("\n")}`;
     } catch (e) {
@@ -265,7 +258,7 @@ async function editReply(db: Db, mapId: number, signal: AbortSignal, nodeId?: nu
     }
   }
   const rules = tidyDrafts(r.rules);
-  if (rules.length) drafts.set(key, rules);
+  if (rules.length) drafts.set(nodeId, rules);
   if (r.operations.some((o) => o.op === "findGaps")) {
     const n = await findGaps(db, mapId, signal);
     reply += `\n\n${n ? `橋渡しの候補を${n}件、地図に出しました。` : "埋めるべき隙間は見つかりませんでした。"}`;

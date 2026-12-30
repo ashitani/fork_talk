@@ -4,7 +4,7 @@ import type { Structure } from "./structure.ts";
 /**
  * ノードの開閉。状態は「隠しているノードの集合」だけで持つ。
  * 子が2つ以上あるノードが開閉の単位で、子が1つなら続きとしていつも一緒に見せる。
- * 一部だけ見えている（半とじ）状態や、章だけを見せる状態も同じ集合で表せる。structure は全ノードのもの。
+ * 一部だけ見えている（半とじ）状態も同じ集合で表せる。structure は全ノードのもの。
  */
 export type Hidden = ReadonlySet<number>;
 
@@ -26,8 +26,7 @@ export function below(s: Structure, id: number): number[] {
 }
 
 export const closeAll = (s: Structure): Hidden => without(new Set(s.nodes.keys()), s.roots.flatMap((r) => chain(s, r)));
-/** 抽象度の段階（0 大枠 / 1 流れ / 2 すべて）まで見せる */
-export const upTo = (s: Structure, tier: number): Hidden => new Set([...s.tier].filter(([, t]) => t > tier).map(([id]) => id));
+export const ALL_OPEN: Hidden = new Set();
 /** 1段だけ開く */
 export const open = (s: Structure, hidden: Hidden, id: number): Hidden => without(hidden, s.children.get(id)!.flatMap((c) => chain(s, c)));
 /** そのノードまでの道すじを見せる */

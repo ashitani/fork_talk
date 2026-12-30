@@ -11,7 +11,7 @@ const send = async (page: Page, text: string) => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await press(page, "すべて");
+  await press(page, "全部開く");
 });
 
 test("ノードで会話し、出そろった選択肢をまとめてノードに分ける", async ({ page }, info) => {
@@ -30,7 +30,7 @@ test("ノードで会話し、出そろった選択肢をまとめてノード�
   await split.click();
   await expect(page.getByTestId("count")).toContainText("/20");
   await expect(split).toHaveCount(0);
-  await press(page, "すべて");
+  await press(page, "全部開く");
   // 会話の量は吹き出しで出し、ありふれたタグは出さない
   await expect(card(page, "置き場所の候補を試す").locator(".talks")).toHaveText("4");
   await expect(card(page, "乙の案").locator(".talks, .tag")).toHaveCount(0);
@@ -93,12 +93,14 @@ test("隙間を探し、候補を承認・却下する", async ({ page }, info) 
   await expect(page.getByTestId("count")).toHaveText("ノード 17/17");
 });
 
-test("全体チャットで整理し、1回で戻す", async ({ page }) => {
-  await page.getByRole("tab", { name: "全体チャット" }).click();
+test("一番上のノードで地図全体を整理し、1回で戻す。直した後はルールの案も頼める", async ({ page }, info) => {
+  await card(page, "ベランダの家庭菜園").click();
   await send(page, "操作の話をまとめて");
   await expect(page.getByText("実行した操作：")).toBeVisible();
+  await expect(page.getByRole("button", { name: "今の指摘をルールに足す" })).toBeInViewport({ ratio: 1 });
   await expect(page.getByTestId("count")).toHaveText("ノード 18/18");
   await idle(page);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-整理.png` });
   expect(await problems(page)).toEqual([]);
   await page.getByRole("button", { name: "元に戻す" }).click();
   await expect(page.getByTestId("count")).toHaveText("ノード 17/17");
@@ -111,12 +113,8 @@ test("書きかけはチャットごとに残り、ノードのチャットか�
   await card(page, "日当たりで場所を選ぶ").click();
   await expect(box(page)).toHaveValue("");
   await box(page).fill("書きかけ乙");
-  await page.getByRole("tab", { name: "全体チャット" }).click();
-  await expect(box(page)).toHaveValue("");
-  await page.getByRole("tab", { name: "ノード", exact: true }).click();
-  await expect(box(page)).toHaveValue("書きかけ乙");
   await page.reload();
-  await press(page, "すべて");
+  await press(page, "全部開く");
   await talk();
   await expect(box(page)).toHaveValue("書きかけ甲");
   await send(page, "操作の話をまとめて");
@@ -156,7 +154,7 @@ test("入力欄は書いた量に合わせて伸び、つまんで決めた高�
   await card(page, "日当たりで場所を選ぶ").click();
   expect(await height()).toBe(start + 150);
   await page.reload();
-  await press(page, "すべて");
+  await press(page, "全部開く");
   await card(page, "室内に照明は必要か").click();
   expect(await height()).toBe(start + 150);
   // 上限まで引いても、送信ボタンと会話の場所は残る
@@ -199,7 +197,7 @@ test("音声で入力する。オンは続き、沈黙で切れても続き、�
   type W = { rec: { hear(...t: string[]): void; onend(): void; onerror(e: object): void }; old: W["rec"]; sent: W["rec"]; asked: string[]; track?: object };
   const ready = page.getByPlaceholder("話してください…");
   await page.reload();
-  await press(page, "すべて");
+  await press(page, "全部開く");
   await page.locator('[data-node="2"] .card').click();
   const mic = page.getByRole("button", { name: "音声入力" });
   await box(page).fill("前置き。");
@@ -231,15 +229,14 @@ test("音声で入力する。オンは続き、沈黙で切れても続き、�
   await page.evaluate(() => (window as unknown as W).rec.hear("続き"));
   await expect(box(page)).toHaveValue("直した。続き");
   // 別のチャットへ移っても、読み込み直しても続く。切ればそのまま
-  await page.getByRole("tab", { name: "全体チャット" }).click();
+  await card(page, "ベランダの家庭菜園").click();
   await expect(ready).toBeVisible();
   await page.reload();
-  await page.getByRole("tab", { name: "全体チャット" }).click();
+  await card(page, "ベランダの家庭菜園").click();
   await expect(ready).toBeVisible();
   await mic.click();
   await expect(mic).toHaveAttribute("aria-pressed", "false");
-  await page.getByRole("tab", { name: "ノード", exact: true }).click();
-  await press(page, "すべて");
+  await press(page, "全部開く");
   await page.locator('[data-node="2"] .card').click();
   await expect(mic).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByText("「前置き。苗を分けて日なたに置くことにする」への返事です。")).toBeVisible();
@@ -307,20 +304,20 @@ test("マップ作りのルールを画面で直すと、AIに渡る", async ({ 
   await open();
   await expect(rules).toHaveValue("- 見出しは問いにする");
   await page.getByRole("button", { name: "やめる" }).click();
-  await page.getByRole("tab", { name: "全体チャット" }).click();
+  await card(page, "ベランダの家庭菜園").click();
   await send(page, "ルールは？");
   await expect(page.getByText("守るルール：- 見出しは問いにする")).toBeVisible();
 });
 
 test("チャットの指摘をルールの案にし、確かめてから入れる", async ({ page }, info) => {
-  await page.getByRole("tab", { name: "全体チャット" }).click();
+  await card(page, "ベランダの家庭菜園").click();
   await send(page, "今の指摘をルールに足して");
   const proposal = page.getByLabel("ルールの案");
   await expect(proposal).toContainText("書き直したルール");
   await expect(proposal.getByRole("button", { name: "ルールに入れる" })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: `test-results/shots/${info.project.name}-ルールの案.png` });
   await page.reload();
-  await page.getByRole("tab", { name: "全体チャット" }).click();
+  await card(page, "ベランダの家庭菜園").click();
   await page.getByRole("button", { name: "ルールに入れる" }).click();
   await expect(proposal).toHaveCount(0);
   await expect(page.locator(".msg.assistant").last()).toContainText("マップ作りのルールに入れました");
@@ -329,7 +326,7 @@ test("チャットの指摘をルールの案にし、確かめてから入れ�
   await expect(page.getByLabel("ルール", { exact: true })).toHaveValue("- 書き直したルール\n- 新しい ルール");
 });
 
-test("ノードでも全体でも「広げて」と頼めて、地図は勝手に変わらない", async ({ page }, info) => {
+test("「広げて」と頼めて、地図は勝手に変わらない", async ({ page }, info) => {
   const widen = page.getByRole("button", { name: "広げて", exact: true });
   await card(page, "種からの収穫は遠い").click();
   await widen.click();
@@ -339,8 +336,5 @@ test("ノードでも全体でも「広げて」と頼めて、地図は勝手�
   expect(Math.abs(left.y + left.height / 2 - right.y - right.height / 2)).toBeLessThan(6);
   expect(left.x + left.width).toBeLessThan(right.x);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-広げて.png` });
-  await page.getByRole("tab", { name: "全体チャット" }).click();
-  await widen.click();
-  await expect(page.getByText("「広げて」について答えます。")).toBeVisible();
   await expect(page.getByTestId("count")).toHaveText(/\/17$/);
 });

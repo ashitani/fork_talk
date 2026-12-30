@@ -3,7 +3,7 @@ import { idle, press, problems } from "./helpers.ts";
 
 test("下部シートを開いても、選んだノードが見えている", async ({ page }) => {
   await page.goto("/");
-  await press(page, "すべて");
+  await press(page, "全部開く");
   await page.screenshot({ path: "test-results/shots/iphone-閉.png" });
   const card = page.locator('[data-node="2"] .card');
   await card.tap();
@@ -23,7 +23,7 @@ test("下部シートを開いても、選んだノードが見えている", as
 
 test("2本指のピンチで拡大する", async ({ page }) => {
   await page.goto("/");
-  await expect(page.getByTestId("count")).toHaveText("ノード 2/17");
+  await expect(page.getByTestId("count")).toHaveText("ノード 17/17");
   await page.locator(".map").evaluate(async (el) => {
     const r = el.getBoundingClientRect();
     const [x, y] = [r.left + r.width / 2, r.top + r.height / 2];
@@ -35,5 +35,5 @@ test("2本指のピンチで拡大する", async ({ page }) => {
   });
   await idle(page);
   await expect(page.getByRole("button", { name: "200%" })).toBeVisible();
-  await expect(page.getByTestId("count")).toHaveText("ノード 2/17");
+  await expect(page.getByTestId("count")).toHaveText("ノード 17/17");
 });

@@ -17,7 +17,7 @@ if (last.includes("失敗して")) {
   process.exit(1);
 }
 if (arg("--output-format") === "stream-json") {
-  const reply = /まとめて|壊れた|消して|ルールに足して|案を直して|ノードに分けて/.test(last) ? "<edit-map/>" : `「${last}」への返事です。${last.includes("案が三つ") ? '\n<suggest split="甲の案｜乙の案｜丙の案"/>' : last.includes("うーん") ? "\n<suggest widen/>" : ""}`;
+  const reply = /まとめて|壊れた|ルールは？|消して|ルールに足して|案を直して|ノードに分けて/.test(last) ? "<edit-map/>" : `「${last}」への返事です。${last.includes("案が三つ") ? '\n<suggest split="甲の案｜乙の案｜丙の案"/>' : last.includes("うーん") ? "\n<suggest widen/>" : ""}`;
   if (last.includes("ゆっくり")) for (let i = 0; i < 100; i++) { delta("あ"); await wait(100); }
   for (const c of reply.match(/.{1,4}/gsu)) { delta(c); await wait(10); }
   out({ type: "result", is_error: false, result: reply });

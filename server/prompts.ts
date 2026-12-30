@@ -28,7 +28,7 @@ const PROPOSE = `- 本人に問いを投げ返さない。「どう思います�
 export const EDIT = "<edit-map/>";
 
 export const NODE_CHAT = `${COMMON}
-- いま選ばれているノードの話題について、本人と会話します。
+- いま選ばれているノードの話題について、本人と会話します。地図全体のことを聞かれたら、<nodes> にある全ノードの要旨を読んで答えます。
 - 話し言葉に近い短い文章で、要点から答えます。目安は2〜5文。求められたときだけ長くします。
 - 見出し・箇条書き・太字などの記法は使わず、普通の文章で書きます。
 - 同意や言い換えで終わらず、本人の話から一歩進んだ見方や具体例、必要なら反論を1つ出します。
@@ -84,8 +84,11 @@ export const GAPS = `${COMMON}
 - ${GIST} なぜそれで前後がつながるのかが分かるようにする。
 - reason は何が飛んでいるかの1文。`;
 
-export const GLOBAL = `${COMMON}
-地図全体の整理を頼まれる係です。依頼に応じて operations に操作を並べ、reply で何をしたかを短く伝えます。操作は上から順に、まとめて実行されます。
+/** ノードのチャットで頼まれた、地図の変更 */
+export const EDIT_MAP = `${COMMON}
+地図の変更を頼まれる係です。依頼に応じて operations に操作を並べ、reply で何をしたかを短く伝えます。操作は上から順に、まとめて実行されます。
+- 頼まれているのは <selected_node> のチャットの中です。「これ」「ここ」「このノード」はそのノード、「今の話」は <conversation> の内容です。「全体を」のような依頼なら、地図全体を対象にします。
+- 会話の内容をノードにするときは、会話を読んでいない人にも分かるように gist を書きます。置き場所の指定がなければ <selected_node> の下に作ります。
 - 相談や質問なら operations は空にして、reply で答えます。「広げて」も相談なので、頼まれるまでノードにはしない。
 ${PROPOSE}
 - 頼まれていない変更はしない。判断が分かれるなら、操作せずに reply で聞き返します。
@@ -118,12 +121,6 @@ relation は、同じ論の続きなら flow、枝分かれなら branch です�
 - 多くても3件。すでに十分書かれているなら rules は空にして、reply でそう伝えます。
 - <rule_drafts> は確認待ちの案です。直すよう頼まれたら、残す案も含めて全部を rules に出し直します。
 - rules はまだ保存されません。本人が画面のボタンで決めます。reply では案を出したことだけを短く伝え、案の文面は繰り返さず、保存したとは言わない。`;
-
-export const NODE_EDIT = `${GLOBAL}
-
-いまは <selected_node> のチャットの中で頼まれています。
-- 「これ」「ここ」「このノード」は <selected_node> のことです。「今の話」は <conversation> の内容です。
-- 会話の内容をノードにするときは、会話を読んでいない人にも分かるように gist を書きます。置き場所の指定がなければ <selected_node> の下に作ります。`;
 
 /** ノードを作る・並べる・名付ける係に、本人が育てているルールを渡す */
 export const withRules = (system: string, rules: string) => rules ? `${system}
@@ -159,20 +156,22 @@ export function outline(g: Graph, s = structureOf(g)): string {
   return `<map title="${g.map.title}">\n${lines.join("\n")}\n</map>`;
 }
 
-const brief = (n: GraphNode) => `#${n.id} ${n.title}［${KIND[n.kind]}${ORIGIN[n.origin]}］${n.gist}`;
+/** 全ノードの要旨。どのノードで話していても、地図全体のことに答えられるように渡す */
+export const gists = (g: Graph) => `<nodes>\n${g.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>`;
 
-/** 選ばれたノード、起点からの経路と隣は要旨、それ以外は見出しだけ */
+/** 地図の全体と、いま話しているノード。起点からの経路と隣は、番号で示す */
 export function nodeContext(g: Graph, nodeId: number): string {
   const s = structureOf(g);
   const node = s.nodes.get(nodeId)!;
-  const path: GraphNode[] = [];
-  for (let p = s.parent.get(nodeId) ?? null; p !== null; p = s.parent.get(p) ?? null) path.unshift(s.nodes.get(p)!);
-  const onPath = new Set(path.map((n) => n.id));
-  const near = [...new Set(s.neighbors.get(nodeId)!)].filter((id) => !onPath.has(id)).map((id) => s.nodes.get(id)!);
+  const path: number[] = [];
+  for (let p = s.parent.get(nodeId) ?? null; p !== null; p = s.parent.get(p) ?? null) path.unshift(p);
+  const near = [...new Set(s.neighbors.get(nodeId)!)].filter((id) => !path.includes(id));
+  const list = (ids: number[], sep: string) => ids.map((id) => `#${id} ${s.nodes.get(id)!.title}`).join(sep);
   return [
     outline(g, s),
-    path.length ? `<path note="起点からここまでの流れ">\n${path.map(brief).join("\n")}\n</path>` : "",
-    near.length ? `<neighbors>\n${near.map(brief).join("\n")}\n</neighbors>` : "",
+    gists(g),
+    path.length ? `<path note="起点からここまでの流れ">\n${list(path, " → ")}\n</path>` : "",
+    near.length ? `<neighbors>\n${list(near, "\n")}\n</neighbors>` : "",
     `<selected_node>\n#${node.id} ${node.title}［${KIND[node.kind]}${ORIGIN[node.origin]}］\n${node.gist}\n</selected_node>`,
   ].filter(Boolean).join("\n\n");
 }

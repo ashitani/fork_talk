@@ -5,14 +5,9 @@ import { api } from "./api.ts";
 import { Dialog } from "./Dialog.tsx";
 import { Menu } from "./Menu.tsx";
 import { withGhosts } from "./ghosts.ts";
-import { MapView, type MapHandle, type MapStatus } from "./MapView.tsx";
-import { KindSelect, Panel, type Ask, type Tab } from "./Panel.tsx";
+import { MapView, type MapHandle } from "./MapView.tsx";
+import { KindSelect, Panel, type Ask } from "./Panel.tsx";
 
-const STAGES = [
-  { tier: 0, name: "大枠", note: "章だけを見せる" },
-  { tier: 1, name: "流れ", note: "主な流れまで見せる" },
-  { tier: 2, name: "すべて", note: "枝も含めて、すべてのノードを見せる" },
-] as const;
 const hashMap = () => Number(new URLSearchParams(location.hash.slice(1)).get("map")) || null;
 
 const LAYOUTS: [Direction, string, string][] = [
@@ -30,11 +25,10 @@ export function App() {
   const [ask, setAsk] = useState<Ask | null>(null);
   const [direction, setDirection] = useState<Direction>(() =>
     LAYOUTS.find(([d]) => d === localStorage.getItem("fork-talk.direction"))?.[0] ?? "vertical");
-  const [status, setStatus] = useState<MapStatus>({ tier: null, visible: 0 });
+  const [visible, setVisible] = useState(0);
   const map = useRef<MapHandle>(null);
   const file = useRef<HTMLInputElement>(null);
   const reveal = useRef<number | null>(null);
-  const [tab, setTab] = useState<Tab>("node");
   /** スマートフォンの下部シートが開いているか */
   const [sheet, setSheet] = useState(false);
   const [busy, setBusy] = useState<string[]>([]);
@@ -133,11 +127,11 @@ export function App() {
       if (id !== node.id) void run({ type: "addMerge", fromId: node.id, toId: id, label: "合流" });
     } else {
       setSelected(id);
-      setTab("node");
+     
       setSheet(true);
     }
   };
-  const select = (id: number) => { setSelected(id); setTab("node"); map.current?.show(id); };
+  const select = (id: number) => { setSelected(id); map.current?.show(id); };
   const develop = (nodeId: number) => void work("掘り下げています", () =>
     api.branch(nodeId, "この隙間を掘り下げる論点を1〜2個、分岐として出してください。"));
   const approveGap = async (g: Gap, deeper: boolean) => {
@@ -152,7 +146,7 @@ export function App() {
     if (!next) return;
     const found = next.graph.gaps.filter((g) => !before.has(g.id));
     setNotice(found.length ? `補完の候補を${found.length}件、地図に出しました` : "埋めるべき隙間は見つかりませんでした");
-    if (found.length) { setSelected(-found[0].id); setTab("node"); setSheet(true); reveal.current = -found[0].id; setState((s) => s && { ...s }); }
+    if (found.length) { setSelected(-found[0].id); setSheet(true); reveal.current = -found[0].id; setState((s) => s && { ...s }); }
   };
   const openRules = () => api.rules().then(({ text }) => setAsk({ type: "rules", text }), (e: Error) => setError(e.message));
   const upload = async (file: File | undefined) => {
@@ -183,7 +177,7 @@ export function App() {
             onChange={(e) => { void upload(e.target.files?.[0]); e.target.value = ""; }} />
         </div>
         <p className="status" aria-live="polite">
-          <span data-testid="count">ノード {graph.nodes.length ? status.visible : 0}/{graph.nodes.length}</span>
+          <span data-testid="count">ノード {graph.nodes.length ? visible : 0}/{graph.nodes.length}</span>
         </p>
         <div className="seg" role="group" aria-label="操作の取り消し">
           <button disabled={!state.undo} title={state.undo ?? undefined} onClick={() => void apply(api.undo())}>元に戻す</button>
@@ -197,20 +191,15 @@ export function App() {
             </button>
           ))}
         </div>
-        <div className="seg" role="group" aria-label="抽象度">
-          {STAGES.map((s) => (
-            <button key={s.name} title={s.note} aria-pressed={status.tier === s.tier} onClick={() => map.current?.showTier(s.tier)}>{s.name}</button>
-          ))}
-        </div>
       </header>
       {error && <p className="error" role="alert">{error}<button onClick={() => setError(null)}>閉じる</button></p>}
       {linking && node && <p className="banner">「{node.title}」の合流先を選んでください<button onClick={() => setLinking(false)}>やめる</button></p>}
       <main>
         {graph.nodes.length
-          ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} linking={linking} onStatus={setStatus} onSelect={pick} />
+          ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} linking={linking} onVisible={setVisible} onSelect={pick} />
           : <div className="empty"><p>このマップにはまだノードがありません。</p><button className="primary" onClick={() => setAsk({ type: "add", parentId: null, relation: "branch" })}>最初のノードを追加</button></div>}
-        <Panel {...{ graph, maps, selected, tab, busy, run, develop }} open={sheet} ask={setAsk} link={() => { setLinking(true); setSheet(false); }}
-          onTab={(t) => { setTab(t); setSheet(true); }} onClose={() => setSheet(false)} onSelect={select}
+        <Panel {...{ graph, maps, selected, busy, run, develop }} open={sheet} ask={setAsk} link={() => { setLinking(true); setSheet(false); }}
+          onClose={() => setSheet(false)} onSelect={select}
           summarize={(id, title) => void work("要旨をまとめています", () => api.summarize(id, title))}
           approveGap={(g, d) => void approveGap(g, d)} onChat={() => void refresh()} />
         {(busy.length > 0 || notice) && <p className="toast" role="status">{busy.length ? <span className="dots">{busy.at(-1)}</span> : notice}</p>}

@@ -1,6 +1,6 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { Command } from "../commands.ts";
-import { WIDEN, type Gap, type Graph, type GraphNode, type MapInfo, type NodeKind } from "../types.ts";
+import type { Gap, Graph, GraphNode, MapInfo, NodeKind } from "../types.ts";
 import { KIND, Tags } from "./Card.tsx";
 import { Chat } from "./Chat.tsx";
 import { Menu } from "./Menu.tsx";
@@ -13,11 +13,10 @@ export type Ask =
   | { type: "split"; node: GraphNode }
   | { type: "rules"; text: string }
   | { type: "createMap" } | { type: "renameMap" } | { type: "deleteMap" };
-export type Tab = "node" | "map";
 
 interface Props {
-  graph: Graph; maps: MapInfo[]; selected: number | null; tab: Tab; open: boolean; busy: string[];
-  onTab: (t: Tab) => void; onClose: () => void; onSelect: (id: number) => void;
+  graph: Graph; maps: MapInfo[]; selected: number | null; open: boolean; busy: string[];
+  onClose: () => void; onSelect: (id: number) => void;
   run: (c: Command) => Promise<boolean>; ask: (a: Ask) => void; link: () => void;
   develop: (nodeId: number) => void; summarize: (nodeId: number, title: boolean) => void; approveGap: (g: Gap, develop: boolean) => void;
   onChat: () => void;
@@ -41,20 +40,8 @@ export function Panel(p: Props) {
   return (
     <aside ref={aside} className={`panel ${p.open ? "open" : ""}`} aria-label="詳細とチャット">
       <div className="side-grip" aria-label="パネルの幅" title="左右に動かすと幅が変わります。ダブルクリックで元に戻ります" {...handle} />
-      <div className="tabs" role="tablist">
-        <button role="tab" aria-selected={p.tab === "node"} onClick={() => p.onTab("node")}>ノード</button>
-        <button role="tab" aria-selected={p.tab === "map"} onClick={() => p.onTab("map")}>全体チャット</button>
-        <button className="close" aria-label="パネルを閉じる" onClick={p.onClose}>×</button>
-      </div>
-      <div className="pane" role="tabpanel">
-        {p.tab === "map" ? (
-          <Chat key={p.graph.map.id} target={{ mapId: p.graph.map.id }} onDone={p.onChat} placeholder="例：費用の話を1つの章にまとめて"
-            empty="地図全体について相談したり、整理を頼んだりできます。実行した変更は「元に戻す」で取り消せます。"
-            chips={[WIDEN, "隙間を埋めて", "この地図の要点は？", "今の指摘をルールに足して"]} />
-        ) : node ? <NodePane key={node.id} {...p} node={node} />
-          : gap ? <GapPane {...p} gap={gap} />
-            : <EmptyPane {...p} />}
-      </div>
+      <button className="close" aria-label="パネルを閉じる" onClick={p.onClose}>×</button>
+      {node ? <NodePane key={node.id} {...p} node={node} /> : gap ? <GapPane {...p} gap={gap} /> : <EmptyPane {...p} />}
     </aside>
   );
 }
@@ -62,7 +49,7 @@ export function Panel(p: Props) {
 function EmptyPane({ graph, onSelect, ask }: Props) {
   return (
     <div className="scroll">
-      <p className="hint">ノードを選ぶと、ここで内容を読み、その話題についてAIと話せます。</p>
+      <p className="hint">ノードを選ぶと、ここで内容を読み、その話題についてAIと話せます。地図全体の話や整理は、一番上のノードでどうぞ。</p>
       <button onClick={() => ask({ type: "add", parentId: null, relation: "branch" })}>独立したノードを追加</button>
       {graph.gaps.length > 0 && (
         <>
@@ -123,9 +110,7 @@ function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy,
   /** 要旨にまとめる中身があるか。真っすぐ続くノードは次の話なので数えない */
   const material = node.talks > 0 || chapter || graph.edges.some((e) => e.fromId === node.id && e.kind === "branch");
   return (
-    <Chat target={{ nodeId: node.id }} onDone={onChat} placeholder="このノードについて話す" chips={[WIDEN]}
-      empty="このノードの話題について、AIと会話できます。「今の話を2つの枝にして」のように、地図の変更も頼めます。"
-      pinned={(
+    <Chat nodeId={node.id} onDone={onChat} pinned={(
         <div className="about">
           <div className="line">
             <div className="name"><h2>{node.title}</h2><Tags node={node} /></div>

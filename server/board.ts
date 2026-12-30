@@ -38,6 +38,7 @@ export function toPosts(rows: Row[]): Post[] {
   const posts: Post[] = [];
   let place: string | null = null;
   for (const r of rows) {
+    // ノードのない発言は、以前あった全体チャットのもの
     const here = r.node === null ? "全体チャット" : `ノード「${r.node}」`;
     const chars = [...`${r.role === "user" ? "人" : "Claude"}：${r.text}`];
     for (let i = 0; i < chars.length; i += LIMIT) {

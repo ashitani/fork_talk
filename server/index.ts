@@ -5,7 +5,7 @@ import { Hono, type Context } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { Command, type Snapshot } from "../src/commands.ts";
-import { branch, chat, chatState, decideRules, findGaps, stopChat, summarize, type Target } from "./ai.ts";
+import { branch, chat, chatState, decideRules, findGaps, stopChat, summarize } from "./ai.ts";
 import { startBoard } from "./board.ts";
 import { ensureMap, getGraph, listMaps, openDb } from "./db.ts";
 import { announce, guard, LAN } from "./access.ts";
@@ -50,24 +50,19 @@ const body = async <T extends z.ZodType>(c: Context, schema: T): Promise<z.infer
   return parsed.data;
 };
 const Id = z.number().int().positive();
-const TargetSchema = z.union([z.object({ nodeId: Id }), z.object({ mapId: Id })]);
 
-app.get("/api/chat", (c) => {
-  const node = Number(c.req.query("node"));
-  return c.json(chatState(db, node ? { nodeId: node } : { mapId: Number(c.req.query("map")) }));
-});
+app.get("/api/chat", (c) => c.json(chatState(db, Number(c.req.query("node")))));
 app.post("/api/chat/stop", async (c) => {
-  stopChat(await body(c, TargetSchema));
+  stopChat((await body(c, z.object({ nodeId: Id }))).nodeId);
   return c.json({});
 });
 // 1 行 1 JSON で流す。{delta} が続き、最後に {done} か {error}
 app.post("/api/chat", async (c) => {
-  const req = await body(c, z.object({ target: TargetSchema, text: z.string().trim().min(1, "メッセージを入れてください").max(20000).nullable() }));
-  const target: Target = req.target;
+  const { nodeId, text } = await body(c, z.object({ nodeId: Id, text: z.string().trim().min(1, "メッセージを入れてください").max(20000).nullable() }));
   return stream(c, async (out) => {
     const send = (o: object) => { if (!out.closed) void out.write(`${JSON.stringify(o)}\n`).catch(() => {}); };
     try {
-      await chat(db, target, req.text, (delta) => send({ delta }));
+      await chat(db, nodeId, text, (delta) => send({ delta }));
       send({ done: true });
     } catch (e) {
       if (!(e instanceof UserError)) console.error(e);
@@ -95,9 +90,9 @@ app.post("/api/rules", async (c) => {
   return c.json({ text: readRules() });
 });
 app.post("/api/rules/decide", async (c) => {
-  const { target, accept } = await body(c, z.object({ target: TargetSchema, accept: z.boolean() }));
-  decideRules(db, target, accept);
-  return c.json(chatState(db, target));
+  const { nodeId, accept } = await body(c, z.object({ nodeId: Id, accept: z.boolean() }));
+  decideRules(db, nodeId, accept);
+  return c.json(chatState(db, nodeId));
 });
 app.get("/api/export", (c) => {
   const data = exportMap(db, Number(c.req.query("map")));

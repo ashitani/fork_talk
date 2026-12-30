@@ -31,8 +31,6 @@ export interface Structure {
   trees: Record<Direction, Tree[]>;
   /** 章の頭 */
   chapters: Set<number>;
-  /** 抽象度の段階。0 = 章の頭 / 1 = 本流 / 2 = 枝 */
-  tier: Map<number, number>;
   neighbors: Map<number, number[]>;
 }
 
@@ -83,8 +81,6 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters:
   }
 
   const marked = new Set(chapters.map((c) => c.headId).filter((id) => byId.has(id)));
-  const heads = new Set<number>([...marked, ...roots]);
-  if (marked.size === 0) for (const r of roots) for (let n: number | null = r; n !== null; n = next.get(n)!) heads.add(n);
 
   const rootOf = new Map<number, number>();
   for (const n of order) rootOf.set(n, rootOf.get(parent.get(n) ?? n) ?? n);
@@ -93,17 +89,7 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters:
   const levels = plan(arrangeLevels);
   const trees = { vertical: levels, list: plan(arrangeList), horizontal: levels };
 
-  // 抽象度。章の頭が 0、本流が 1、そこからの枝が 2。本流のない所では、枝を1段ごとに下げる
-  const tier = new Map<number, number>();
-  for (const n of order) {
-    const p = parent.get(n)!;
-    if (heads.has(n) || p === null) { tier.set(n, 0); continue; }
-    const above = tier.get(p)!;
-    const main = next.get(p) ?? null;
-    tier.set(n, Math.min(2, main === n ? Math.max(1, above) : main === null ? above + 1 : Math.max(1, above) + 1));
-  }
-
-  return { nodes: byId, parent, children, next, treeEdge, extraEdges, roots, rootOf, trees, chapters: marked, tier, neighbors };
+  return { nodes: byId, parent, children, next, treeEdge, extraEdges, roots, rootOf, trees, chapters: marked, neighbors };
 }
 
 /** 章の配下。次の章の頭に当たるまでの子孫（頭は含まない） */

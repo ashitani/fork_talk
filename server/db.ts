@@ -63,7 +63,7 @@ const MIGRATIONS = [
   `,
   `
   ALTER TABLE ops ADD COLUMN from_map_id INTEGER;
-  -- node_id が NULL なら全体チャット
+  -- node_id が NULL なら、以前あった全体チャットの発言。画面には出さない
   CREATE TABLE messages (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     map_id INTEGER NOT NULL REFERENCES maps(id) ON DELETE CASCADE,

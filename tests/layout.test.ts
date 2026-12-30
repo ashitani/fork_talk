@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitWidths, type Widths } from "../src/layout/fit.ts";
-import { close, closeAll, open, reveal, same, upTo, visible, type Hidden } from "../src/layout/fold.ts";
+import { ALL_OPEN, close, closeAll, open, reveal, same, visible, type Hidden } from "../src/layout/fold.ts";
 import { computeLayout, type Layout } from "../src/layout/layout.ts";
 import { buildStructure, chapterMembers, type Structure } from "../src/layout/structure.ts";
 import { tween } from "../src/layout/tween.ts";
@@ -61,14 +61,8 @@ describe("開閉", () => {
     expect(shown(full, reveal(full, shut, 14))).toEqual([1, 2, 6, 7, 8, 14, 16]);
   });
 
-  it("大枠・流れ・すべての段階も同じ仕組みで出せる", () => {
-    expect(shown(full, upTo(full, 0))).toEqual([1, 9, 10, 11]);
-    expect(shown(full, upTo(full, 1))).toEqual([1, 2, 6, 7, 8, 9, 10, 11, 13, 15, 16]);
-    expect(upTo(full, 2).size).toBe(0);
-  });
-
   it("間が隠れていても、見えている先祖から線をつなぐ", () => {
-    const v = visible(full, upTo(full, 0));
+    const v = visible(full, new Set([...full.nodes.keys()].filter((id) => ![1, 9, 10, 11].includes(id))));
     expect(v.edges.map((e) => [e.fromId, e.toId, e.kind])).toEqual(expect.arrayContaining([[1, 9, "flow"], [9, 10, "flow"], [10, 11, "flow"]]));
     expect(v.edges).toHaveLength(3);
     // 合流の線は、両端が見えているときだけ
@@ -124,7 +118,7 @@ describe("ランダムなマップ", () => {
         if (r() < 0.15) chapters.push({ id, headId: id });
       }
       const s = buildStructure(nodes, edges, chapters);
-      const states: [string, Hidden][] = [["閉", closeAll(s)], ["大枠", upTo(s, 0)], ["流れ", upTo(s, 1)], ["全部", upTo(s, 2)]];
+      const states: [string, Hidden][] = [["閉", closeAll(s)], ["1段", s.roots.reduce((h, r) => open(s, h, r), closeAll(s))], ["全部", ALL_OPEN]];
       let hidden = closeAll(s);
       for (let i = 0; i < 8; i++) {
         const some = shown(s, hidden);
@@ -209,7 +203,7 @@ describe("分岐だけで育つマップ", () => {
 describe("横幅に収める", () => {
   it("上から下への並べ方では、詰めれば入る限り、開閉のどの段階でも画面の幅に収まる", () => {
     for (const dir of ["vertical", "list"] as const) for (const room of [760, 900, 1012, 1400]) {
-      for (const h of [closeAll(full), open(full, closeAll(full), 2), upTo(full, 1), upTo(full, 2)]) {
+      for (const h of [closeAll(full), open(full, closeAll(full), 2), close(full, ALL_OPEN, 2, 10), ALL_OPEN]) {
         const v = visible(full, h);
         const w = fitWidths(buildStructure(v.nodes, v.edges, g.chapters), dir, room);
         expect(setup(v.nodes, v.edges, g.chapters, w)(dir).bounds.w, `${dir} ${room}`).toBeLessThanOrEqual(room);
