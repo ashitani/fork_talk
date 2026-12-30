@@ -322,3 +322,19 @@ test("チャットの指摘をルールの案にし、確かめてから入れ�
   await page.getByRole("button", { name: "マップ作りのルール" }).click();
   await expect(page.getByLabel("ルール", { exact: true })).toHaveValue("- 書き直したルール\n- 新しい ルール");
 });
+
+test("ノードでも全体でも「広げて」と頼めて、地図は勝手に変わらない", async ({ page }, info) => {
+  const widen = page.getByRole("button", { name: "広げて", exact: true });
+  await card(page, "種からの収穫は遠い").click();
+  await widen.click();
+  await expect(page.getByText("「広げて」への返事です。")).toBeVisible();
+  await expect(page.getByRole("button", { name: "送信" })).toBeVisible();
+  const [left, right] = [(await widen.boundingBox())!, (await page.getByRole("button", { name: "送信" }).boundingBox())!];
+  expect(Math.abs(left.y + left.height / 2 - right.y - right.height / 2)).toBeLessThan(6);
+  expect(left.x + left.width).toBeLessThan(right.x);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-広げて.png` });
+  await page.getByRole("tab", { name: "全体チャット" }).click();
+  await widen.click();
+  await expect(page.getByText("「広げて」について答えます。")).toBeVisible();
+  await expect(page.getByTestId("count")).toHaveText(/\/17$/);
+});

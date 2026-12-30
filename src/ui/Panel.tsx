@@ -50,7 +50,7 @@ export function Panel(p: Props) {
         {p.tab === "map" ? (
           <Chat key={p.graph.map.id} target={{ mapId: p.graph.map.id }} onDone={p.onChat} placeholder="例：費用の話を1つの章にまとめて"
             empty="地図全体について相談したり、整理を頼んだりできます。実行した変更は「元に戻す」で取り消せます。"
-            chips={["隙間を埋めて", "この地図の要点は？", "今の指摘をルールに足して"]} />
+            chips={["広げて", "隙間を埋めて", "この地図の要点は？", "今の指摘をルールに足して"]} />
         ) : node ? <NodePane key={node.id} {...p} node={node} />
           : gap ? <GapPane {...p} gap={gap} />
             : <EmptyPane {...p} />}
@@ -123,7 +123,7 @@ function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy,
   /** 要旨にまとめる中身があるか。真っすぐ続くノードは次の話なので数えない */
   const material = node.talks > 0 || chapter || graph.edges.some((e) => e.fromId === node.id && e.kind === "branch");
   return (
-    <Chat target={{ nodeId: node.id }} onDone={onChat} placeholder="このノードについて話す"
+    <Chat target={{ nodeId: node.id }} onDone={onChat} placeholder="このノードについて話す" chips={["広げて"]}
       empty="このノードの話題について、AIと会話できます。「今の話を2つの枝にして」のように、地図の変更も頼めます。"
       onProposal={(p, accept) => run({ type: accept ? "approveSplit" : "dismissSplit", id: p.id })}
       pinned={(

@@ -139,7 +139,7 @@ export function App() {
   };
   const select = (id: number) => { setSelected(id); setTab("node"); map.current?.show(id); };
   const develop = (nodeId: number) => void work("掘り下げています", () =>
-    api.branch(nodeId, "この隙間を掘り下げる論点を1〜2個、分岐として出してください。少なくとも1つは question にしてください。"));
+    api.branch(nodeId, "この隙間を掘り下げる論点を1〜2個、分岐として出してください。"));
   const approveGap = async (g: Gap, deeper: boolean) => {
     const next = await api.run({ type: "approveGap", id: g.id }).catch((e: Error) => { setError(e.message); return null; });
     if (!next) return;

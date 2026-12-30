@@ -80,6 +80,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
   const decide = async (p: SplitProposal, accept: boolean) => { if (await onProposal?.(p, accept)) await load(); };
   const decideRules = (accept: boolean) => api.decideRules(target, accept)
     .then((next) => { if (alive.current) setState(next); }, (e: Error) => { if (alive.current) setError(e.message); });
+  const chipButtons = chips.map((c) => <button key={c} type="button" disabled={waiting} onClick={() => void say(c)}>{c}</button>);
   const submit = () => { if (draft.trim()) void say(draft.trim()); };
 
   return (
@@ -124,7 +125,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
       <form className="composer" onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className="grip" aria-label="入力欄の高さ"
           title="上下に動かすと高さが変わります。ダブルクリックで自動に戻ります" {...handle} />
-        {chips.length > 0 && <div className="row">{chips.map((c) => <button key={c} type="button" disabled={waiting} onClick={() => void say(c)}>{c}</button>)}</div>}
+        {chips.length > 1 && <div className="row">{chipButtons}</div>}
         <textarea ref={box} aria-label="メッセージ" placeholder={voice.ready ? "話してください…" : voice.listening ? "マイクを準備しています…" : placeholder} value={draft} onChange={(e) => { voice.pause(1000); setDraft(e.target.value); }}
           onCompositionStart={() => { voice.composing.current = true; }} onCompositionEnd={() => { voice.composing.current = false; }}
           onKeyDown={(e) => {
@@ -134,6 +135,8 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
             submit();
           }} />
         <div className="line">
+          {/* 1つだけなら行を増やさず、会話の見える範囲を減らさない */}
+          {chips.length === 1 && <span className="chip">{chipButtons}</span>}
           {voice.devices.length > 0 && (
             <label className="mics">マイク
               <select aria-label="マイク" value={voice.devices.some((d) => d.id === voice.chosen) ? voice.chosen : ""} onChange={(e) => voice.choose(e.target.value)}>
