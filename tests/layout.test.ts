@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { fitWidths, type Widths } from "../src/layout/fit.ts";
-import { ALL_OPEN, close, closeAll, open, reveal, same, visible, type Hidden } from "../src/layout/fold.ts";
+import { ALL_OPEN, close, closeAll, onlyStarred, open, reveal, same, visible, type Hidden } from "../src/layout/fold.ts";
 import { computeLayout, type Layout } from "../src/layout/layout.ts";
 import { buildStructure, type Structure } from "../src/layout/structure.ts";
 import { tween } from "../src/layout/tween.ts";
@@ -59,6 +59,15 @@ describe("開閉", () => {
 
   it("閉じた枝の奥のノードも、道すじごと見せられる", () => {
     expect(shown(full, reveal(full, shut, 14))).toEqual([1, 2, 6, 7, 8, 14, 16]);
+  });
+
+  it("注目だけにすると、注目したノードまでの道すじが残り、ほかの枝は閉じる", () => {
+    const star = (...ids: number[]) => buildStructure([...full.nodes.values()].map((n) => ({ ...n, interest: ids.includes(n.id) ? 1 as const : 0 as const })), [...full.treeEdge.values()]);
+    const s = star(14);
+    expect(same(onlyStarred(s), reveal(s, closeAll(s), 14))).toBe(true);
+    expect(shown(s, onlyStarred(s))).toEqual([1, 2, 6, 7, 8, 14, 16]);
+    expect(shown(s, onlyStarred(star(14, 12)))).toEqual([1, 2, 6, 7, 8, 12, 14, 16]);
+    expect(same(onlyStarred(star()), shut)).toBe(true);
   });
 
   it("間が隠れていても、見えている先祖から線をつなぐ", () => {

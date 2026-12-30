@@ -359,8 +359,19 @@ test("注目度を付けると地図の見え方が変わり、もう一度押�
   await send(page, "これは面白い");
   await expect(page.getByText("を注目にしました")).toBeVisible();
   await expect(b.getByRole("img", { name: "注目" })).toBeVisible();
+  // 注目したノードまでの道すじだけを残して閉じる
+  const count = page.getByTestId("count");
+  await press(page, "注目だけ");
+  await expect(a).toBeVisible();
+  await expect(b).toBeVisible();
+  await expect(card(page, "置き場所の候補を試す")).toHaveCount(0);
+  expect(await problems(page)).toEqual([]);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-注目だけ.png` });
+  await press(page, "全部開く");
+  await expect(count).toHaveText("ノード 17/17");
   for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "元に戻す" }).click();
   await expect(page.locator(".world .star")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "注目だけ" })).toBeDisabled();
 });
 
 test("3回話して別のノードへ移ると要旨が書き直され、前の要旨に戻せる", async ({ page }, info) => {

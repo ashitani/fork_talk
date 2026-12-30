@@ -35,6 +35,9 @@ export function reveal(s: Structure, hidden: Hidden, id: number): Hidden {
   for (let p = s.parent.get(id) ?? null; p !== null; p = s.parent.get(p) ?? null) path.push(p);
   return without(hidden, path);
 }
+/** 注目したノードと、そこまでの道すじだけを残す */
+export const onlyStarred = (s: Structure): Hidden =>
+  [...s.nodes.values()].filter((n) => n.interest === 1).reduce((h, n) => reveal(s, h, n.id), closeAll(s));
 /** 閉じる。keep が配下にあれば、そこまでの道すじだけを残す。もう道すじしか残っていなければ、それも閉じる */
 export function close(s: Structure, hidden: Hidden, id: number, keep: number | null): Hidden {
   const all = below(s, id);

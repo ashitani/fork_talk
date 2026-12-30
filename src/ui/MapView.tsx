@@ -1,5 +1,5 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
-import { ALL_OPEN, below, close, closeAll, open, reveal, visible, type Hidden } from "../layout/fold.ts";
+import { ALL_OPEN, below, close, closeAll, onlyStarred, open, reveal, visible, type Hidden } from "../layout/fold.ts";
 import { computeLayout, smooth, type Layout, type Point } from "../layout/layout.ts";
 import { buildStructure, type Structure } from "../layout/structure.ts";
 import { tween } from "../layout/tween.ts";
@@ -340,6 +340,7 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, ref }
   };
   const shownKids = (id: number) => full.children.get(id)!.filter((c) => !hidden.has(c));
 
+  const starred = graph.nodes.some((n) => n.interest === 1);
   // ヘッダーに出す
   const count = [...structure.nodes.keys()].filter((id) => id > 0).length;
   useEffect(() => onVisible(count), [count, onVisible]);
@@ -397,6 +398,8 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, ref }
         <div className="seg" role="group" aria-label="開閉">
           <button onClick={() => foldAll(ALL_OPEN)}>全部開く</button>
           <button onClick={() => foldAll(closeAll(full))}>全部閉じる</button>
+          <button disabled={!starred} title={starred ? "注目したノードと、そこまでの道すじだけを残して閉じます" : "ノードに注目を付けると使えます"}
+            onClick={() => foldAll(onlyStarred(full))}>注目だけ</button>
         </div>
         <div className="seg" role="group" aria-label="表示の大きさ">
           <button aria-label="縮小" onClick={() => stepScale(0.8)}>−</button>
