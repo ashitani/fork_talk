@@ -1,4 +1,6 @@
 export type NodeKind = "topic" | "claim" | "question" | "decision";
+/** 注目度。1 注目 / 0 ふつう / -1 薄く。付けたものだけが意味を持つ */
+export type Interest = -1 | 0 | 1;
 /** original: 元の会話 / bridge: 隙間の補完 / ai: AIの分岐 / manual: 手で追加 */
 export type Origin = "original" | "bridge" | "ai" | "manual";
 export type EdgeKind = "flow" | "branch" | "merge";
@@ -17,6 +19,9 @@ export interface GraphNode {
   kind: NodeKind;
   level: number;
   origin: Origin;
+  interest: Interest;
+  /** いまの要旨が、自動で書き直したままのもの。前の要旨に戻せる */
+  renewed: boolean;
   /** このノードで本人が話した回数 */
   talks: number;
 }

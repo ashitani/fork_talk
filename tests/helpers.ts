@@ -8,7 +8,7 @@ import type { GraphEdge, GraphNode } from "../src/types.ts";
 export function seedGraph() {
   const d = convertMuse(sample());
   return {
-    nodes: d.nodes.map((n) => ({ ...n, mapId: 1, talks: 0 })) as GraphNode[],
+    nodes: d.nodes.map((n) => ({ ...n, mapId: 1, interest: 0, renewed: false, talks: 0 })) as GraphNode[],
     edges: d.edges as GraphEdge[],
   };
 }

@@ -201,7 +201,8 @@ export function App() {
         <Panel {...{ graph, maps, selected, busy, run, develop }} open={sheet} ask={setAsk} link={() => { setLinking(true); setSheet(false); }}
           onClose={() => setSheet(false)} onSelect={select}
           summarize={(id, title) => void work("要旨をまとめています", () => api.summarize(id, title))}
-          approveGap={(g, d) => void approveGap(g, d)} onChat={() => void refresh()} />
+          approveGap={(g, d) => void approveGap(g, d)} onChat={() => void refresh()}
+          onLeave={(id) => void api.refreshGist(id).then(({ changed }) => { if (changed) void refresh(); }, () => {})} restoreGist={(id) => void apply(api.restoreGist(id))} />
         {(busy.length > 0 || notice) && <p className="toast" role="status">{busy.length ? <span className="dots">{busy.at(-1)}</span> : notice}</p>}
       </main>
       {ask && <AskDialog ask={ask} state={state} run={run} close={() => setAsk(null)}

@@ -375,7 +375,7 @@ export function MapView({ graph, direction, selected, linking, onVisible, onSele
             const more = seen < kids.length;
             const name = node.title;
             return (
-              <div key={b.id} className={`node ${node.kind} ${node.origin} ${b.id < 0 ? "ghost" : ""}`} data-node={b.id}
+              <div key={b.id} className={`node ${node.kind} ${node.origin} ${b.id < 0 ? "ghost" : ""} ${node.interest < 0 ? "faint" : ""}`} data-node={b.id}
                 style={{ left: b.x, top: b.y, width: b.w, height: b.h, opacity: b.opacity }}>
                 {/* 重なった紙は、まだ見せていない子があるしるし。一部だけ見せているときは1枚 */}
                 {more && (seen ? [1] : [2, 1]).map((i) => <div key={i} className="sheet" style={{ transform: `translate(${i * 5}px, ${i * 5}px)` }} />)}

@@ -2,6 +2,7 @@ import type { Command } from "../src/commands.ts";
 import { buildStructure, type Structure } from "../src/layout/structure.ts";
 import type { Graph, NodeKind, Origin } from "../src/types.ts";
 import { getGraph, type Db } from "./db.ts";
+import { wroteByHand } from "./gist.ts";
 import { record } from "./history.ts";
 import { exportMap, insertMap } from "./transfer.ts";
 
@@ -10,8 +11,13 @@ export class UserError extends Error {}
 
 export interface Result { label: string; mapId: number; nodeId: number | null; fromMapId?: number }
 
+/** 画面からの操作 */
 export function execute(db: Db, cmd: Command): Result {
-  return record(db, () => run(db, cmd));
+  const was = cmd.type === "updateNode" ? locate(db, cmd.id).node.gist : "";
+  const done = record(db, () => run(db, cmd));
+  if (cmd.type === "updateNode" && cmd.gist !== was) wroteByHand(db, cmd.id);
+  if (cmd.type === "addNode" && cmd.gist) wroteByHand(db, done.nodeId!);
+  return done;
 }
 
 function graphOf(db: Db, mapId: number): Graph {
@@ -67,6 +73,11 @@ export function run(db: Db, cmd: Command): Result {
       const { graph } = locate(db, cmd.id);
       db.prepare("UPDATE nodes SET title = @title, gist = @gist, kind = @kind WHERE id = @id").run(cmd);
       return { label: `${quote(cmd.title)}を編集`, mapId: graph.map.id, nodeId: cmd.id };
+    }
+    case "setInterest": {
+      const { graph, node } = locate(db, cmd.id);
+      db.prepare("UPDATE nodes SET interest = ? WHERE id = ?").run(cmd.interest, cmd.id);
+      return { label: `${quote(node.title)}を${{ [-1]: "薄く", 0: "ふつうに", 1: "注目に" }[cmd.interest]}`, mapId: graph.map.id, nodeId: null };
     }
     case "deleteNode": {
       const { graph, node, structure: s } = locate(db, cmd.id);

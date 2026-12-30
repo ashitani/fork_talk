@@ -5,12 +5,13 @@ import { Hono, type Context } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { Command, type Snapshot } from "../src/commands.ts";
-import { branch, chat, chatState, decideRules, findGaps, stopChat, summarize } from "./ai.ts";
+import { branch, chat, chatState, decideRules, findGaps, refreshGist, stopChat, summarize } from "./ai.ts";
 import { startBoard } from "./board.ts";
 import { ensureMap, getGraph, listMaps, openDb } from "./db.ts";
 import { announce, guard, LAN } from "./access.ts";
 import { exportMap, importMap } from "./transfer.ts";
-import { execute, UserError } from "./execute.ts";
+import { execute, locate, UserError } from "./execute.ts";
+import { restore } from "./gist.ts";
 import { historyLabels, travel } from "./history.ts";
 import { readRules, writeRules } from "./rules.ts";
 
@@ -73,6 +74,17 @@ app.post("/api/chat", async (c) => {
 app.post("/api/gist", async (c) => {
   const { nodeId, title } = await body(c, z.object({ nodeId: Id, title: z.boolean() }));
   return c.json(snapshot((await summarize(db, nodeId, title)).mapId));
+});
+// 話していたノードを離れたとき。裏の仕事なので、失敗しても画面には出さない
+app.post("/api/gist/refresh", async (c) => {
+  const { nodeId } = await body(c, z.object({ nodeId: Id }));
+  return c.json({ changed: await refreshGist(db, nodeId).catch((e: Error) => { console.error(`要旨の自動更新: ${e.message}`); return false; }) });
+});
+app.post("/api/gist/restore", async (c) => {
+  const { nodeId } = await body(c, z.object({ nodeId: Id }));
+  const { graph } = locate(db, nodeId);
+  if (!restore(db, nodeId)) throw new UserError("戻せる要旨がありません");
+  return c.json(snapshot(graph.map.id));
 });
 app.post("/api/branch", async (c) => {
   const req = await body(c, z.object({ nodeId: Id, instruction: z.string().trim().max(2000) }));

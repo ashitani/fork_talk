@@ -11,6 +11,7 @@ const kind = z.enum(["topic", "claim", "question", "decision"]);
 export const Command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("addNode"), mapId: id, parentId: id.nullable(), relation: z.enum(["flow", "branch"]), title, gist, kind }),
   z.object({ type: z.literal("updateNode"), id, title, gist, kind }),
+  z.object({ type: z.literal("setInterest"), id, interest: z.union([z.literal(-1), z.literal(0), z.literal(1)]) }),
   z.object({ type: z.literal("deleteNode"), id }),
   z.object({ type: z.literal("addMerge"), fromId: id, toId: id, label: z.string().trim().max(20) }),
   z.object({ type: z.literal("deleteEdge"), id }),

@@ -19,6 +19,9 @@ export const api = {
   undo: () => request("/api/undo", {}),
   redo: () => request("/api/redo", {}),
   summarize: (nodeId: number, title: boolean) => request("/api/gist", { nodeId, title }),
+  /** 会話が進んでいれば、サーバーが要旨を書き直す */
+  refreshGist: (nodeId: number) => request<{ changed: boolean }>("/api/gist/refresh", { nodeId }),
+  restoreGist: (nodeId: number) => request("/api/gist/restore", { nodeId }),
   branch: (nodeId: number, instruction: string) => request("/api/branch", { nodeId, instruction }),
   gaps: (mapId: number) => request("/api/gaps", { mapId }),
   rules: () => request<{ text: string }>("/api/rules"),

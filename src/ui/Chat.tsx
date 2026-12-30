@@ -9,12 +9,14 @@ import { useDictation } from "./useDictation.ts";
 const EDITED = "実行した操作：";
 
 /** nodeId ごとに key を変えて使う */
-export function Chat({ nodeId, pinned, onDone }: {
+export function Chat({ nodeId, pinned, onDone, onLeave }: {
   nodeId: number;
   /** 会話を送っても、いつも上に見せておくもの */
   pinned?: ReactNode;
   /** 返答が保存された */
   onDone: () => void;
+  /** ここで話したあと、別のノードへ移った */
+  onLeave: () => void;
 }) {
   const [state, setState] = useState<ChatState | null>(null);
   const [sending, setSending] = useState(false);
@@ -28,6 +30,9 @@ export function Chat({ nodeId, pinned, onDone }: {
   const handle = useComposerHeight(box, scroll, draft);
   const done = useRef(onDone);
   done.current = onDone;
+  const talked = useRef(false);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
 
   const load = async () => {
     const next = await api.chat(nodeId);
@@ -45,7 +50,7 @@ export function Chat({ nodeId, pinned, onDone }: {
       else if (waited) done.current();
     };
     void poll(false);
-    return () => { alive.current = false; clearTimeout(timer); };
+    return () => { alive.current = false; clearTimeout(timer); if (talked.current) leave.current(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -61,6 +66,7 @@ export function Chat({ nodeId, pinned, onDone }: {
     setError(null);
     setSending(true);
     voice.pause(300);
+    talked.current = true;
     if (text !== null) {
       setDraft("");
       setState((s) => s && { ...s, messages: [...s.messages, { id: -Date.now(), role: "user", text }] });

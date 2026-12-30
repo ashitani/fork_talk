@@ -5,9 +5,10 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { getGraph, openDb, type Db } from "../server/db.ts";
 import { execute } from "../server/execute.ts";
 import { historyLabels, travel } from "../server/history.ts";
+import { renew, restore } from "../server/gist.ts";
 import { exportMap, importMap } from "../server/transfer.ts";
 import { readRules, writeRules } from "../server/rules.ts";
-import { outline, nodeContext } from "../server/prompts.ts";
+import { outline, nodeContext, talks } from "../server/prompts.ts";
 import { withGhosts } from "../src/ui/ghosts.ts";
 import { buildStructure } from "../src/layout/structure.ts";
 import { sample, seed } from "./sample.ts";
@@ -34,8 +35,8 @@ it("会話を保存する。誘いは返事に混ぜず、続けては出さず�
   expect(state().suggestion).toEqual({ kind: "widen" });
   expect(state().messages).toHaveLength(12);
   // 1つだけの切り出しは誘わない。壊れた印は捨てる
-  expect(ai.takeSuggestion('返事\n<suggest split="一つだけ"/>')).toEqual({ text: "返事", suggestion: null });
-  expect(ai.takeSuggestion("a < b の話")).toEqual({ text: "a < b の話", suggestion: null });
+  expect(ai.takeMarks('返事\n<suggest split="一つだけ"/>')).toEqual({ text: "返事", suggestion: null, interests: [] });
+  expect(ai.takeMarks("a < b の話")).toEqual({ text: "a < b の話", suggestion: null, interests: [] });
 });
 
 it("選択肢をまとめてノードに分け、1回で戻せる", async () => {
@@ -241,4 +242,76 @@ it("AIに渡す文脈は、地図の形と全ノードの要旨、選んだノ�
   expect(c.match(/<path[^>]*>\n(.+)\n<\/path>/)![1]).toMatch(/^#1 .+ → #2 /);
   expect(c).toMatch(/<selected_node>\n#13 /);
   expect(outline(g).match(/^ *#\d+/gm)).toHaveLength(17);
+});
+
+it("ほかのノードの会話をそのまま渡す。続けて話す間は同じ文章で、上限を超えたら古い発言から省く", async () => {
+  expect(await say(6, "ほかの会話は？")).toContain("なし");
+  await say(7, "見比べる話");
+  const first = await say(6, "ほかの会話は？");
+  expect(first).toContain("## #7 二つの品種を見比べる\n<person>\n見比べる話");
+  expect(first).not.toContain("#6");
+  expect(await say(6, "ほかの会話は？")).toBe(first);
+  await say(6, "まとめて"); // 地図の変更でも渡る（偽物は中身を使わない）
+
+  const said = [[1, 7, "古い"], [2, 8, "あ".repeat(50)], [3, 7, "新しい"]].map(([id, nodeId, text]) => ({ id, nodeId, role: "user", text }) as never);
+  expect(talks(graph(), 6, said)).toContain("古い");
+  const cut = talks(graph(), 6, said, 60);
+  expect(cut).toContain("（古い発言は省略）\n<person>\n新しい");
+  expect(cut).not.toMatch(/古い\n|ああ/);
+});
+
+it("注目度を付けられ、AIと書き出しにも伝わる。会話で評価すると付き、1回で戻せる", async () => {
+  const level = (id: number) => graph().nodes.find((n) => n.id === id)!.interest;
+  execute(db, { type: "setInterest", id: 7, interest: -1 });
+  expect(outline(graph())).toMatch(/#7 .+・薄く/);
+  expect(await say(6, "これは面白い")).toBe("「これは面白い」への返事です。\n");
+  expect([level(6), level(7)]).toEqual([1, -1]);
+  expect(ai.chatState(db, 6).messages.at(-1)!.text).toMatch(/への返事です。\n\n（「.+」を注目にしました）$/);
+  await say(6, "これは面白い"); // もう付いていれば、何もしない
+  expect(ai.chatState(db, 6).messages.at(-1)!.text).not.toContain("しました");
+  const copy = importMap(db, exportMap(db, 1)).mapId;
+  expect(getGraph(db, copy)!.nodes.filter((n) => n.interest).map((n) => n.interest)).toEqual([1, -1]);
+  travel(db, "undo"); travel(db, "undo");
+  expect([level(6), level(7)]).toEqual([0, -1]);
+  expect(ai.takeMarks('<interest node="6" level="薄く"/><interest node="7" level="変"/>')).toEqual({ text: "", suggestion: null, interests: [{ id: 6, interest: -1 }] });
+});
+
+it("要旨の自動更新は、3回話してから。履歴に混ざらず、前に戻せて、手で書いた要旨は変えない", async () => {
+  const node = (id = 6) => graph().nodes.find((n) => n.id === id)!;
+  const was = node().gist;
+  const talk = async (id: number, n: number) => { for (let i = 0; i < n; i++) await say(id, `話${i}`); };
+  await talk(6, 2);
+  expect(await ai.refreshGist(db, 6)).toBe(false);
+  await talk(6, 1);
+  execute(db, { type: "renameMap", id: 1, title: "変えた" });
+  travel(db, "undo");
+  expect(await Promise.all([ai.refreshGist(db, 6), ai.refreshGist(db, 6)])).toEqual([true, false]);
+  expect(node()).toMatchObject({ gist: "まとめ：会話3件、枝なし", renewed: true });
+  expect(historyLabels(db)).toEqual({ undo: null, redo: "マップ名を変更" });
+  await talk(6, 2);
+  expect(await ai.refreshGist(db, 6)).toBe(false);
+  // 戻した要旨は、本人が選んだものとして変えない
+  expect(restore(db, 6)).toBe(true);
+  expect(node()).toMatchObject({ gist: was, renewed: false });
+  expect(restore(db, 6)).toBe(false);
+  await talk(6, 3);
+  expect(await ai.refreshGist(db, 6)).toBe(false);
+  // 頼んでまとめ直せば、また自動に任せる
+  await ai.summarize(db, 6, false);
+  await talk(6, 3);
+  expect(await ai.refreshGist(db, 6)).toBe(true);
+  // 手で書いた要旨は変えない。作っている間に書き換えられたときも同じ
+  execute(db, { type: "updateNode", id: 7, title: "題", gist: "手で書いた", kind: "claim" });
+  await talk(7, 3);
+  expect(await ai.refreshGist(db, 7)).toBe(false);
+  expect(renew(db, 7, "前の要旨", "自動", 0)).toBe(false);
+  expect(node(7).gist).toBe("手で書いた");
+}, 20_000);
+
+it("返事を作っている途中で離れたら、終わってから要旨を書き直す", async () => {
+  for (const t of ["一", "二"]) await say(6, t);
+  const last = say(6, "三");
+  expect(await ai.refreshGist(db, 6)).toBe(true);
+  await last;
+  expect(graph().nodes.find((n) => n.id === 6)!.gist).toBe("まとめ：会話3件、枝なし");
 });

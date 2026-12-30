@@ -106,7 +106,7 @@ describe("ランダムなマップ", () => {
       const edges: GraphEdge[] = [];
       for (let id = 1; id <= size; id++) {
         const text = (n: number) => "あ".repeat(1 + Math.floor(r() * n));
-        nodes.push({ id, mapId: 1, title: text(16), role: null, gist: text(40), kind: "claim", level: 1 + Math.floor(r() * 3), origin: "original", talks: 0 });
+        nodes.push({ id, mapId: 1, title: text(16), role: null, gist: text(40), kind: "claim", level: 1 + Math.floor(r() * 3), origin: "original", interest: 0, renewed: false, talks: 0 });
         if (id > 1 && r() < 0.95) edges.push({ id, fromId: r() < 0.6 ? id - 1 : 1 + Math.floor(r() * (id - 1)), toId: id, kind: r() < 0.6 ? "flow" : "branch", label: r() < 0.4 ? text(6) : "" });
         if (id > 3 && r() < 0.12) edges.push({ id: 1000 + id, fromId: 1 + Math.floor(r() * (id - 1)), toId: id, kind: "merge", label: r() < 0.5 ? text(6) : "" });
       }
@@ -201,7 +201,7 @@ describe("横幅に収める", () => {
 
 describe("壊れたデータ", () => {
   it("循環や二重の親があっても止まらない", () => {
-    const node = (id: number): GraphNode => ({ id, mapId: 1, title: "t", role: null, gist: "g", kind: "claim", level: 1, origin: "original", talks: 0 });
+    const node = (id: number): GraphNode => ({ id, mapId: 1, title: "t", role: null, gist: "g", kind: "claim", level: 1, origin: "original", interest: 0, renewed: false, talks: 0 });
     const e = (id: number, fromId: number, toId: number, kind: GraphEdge["kind"] = "flow"): GraphEdge => ({ id, fromId, toId, kind, label: "" });
     const s = buildStructure([1, 2, 3].map(node), [e(1, 1, 2), e(2, 2, 3), e(3, 3, 1), e(4, 1, 3, "merge"), e(5, 9, 1)]);
     expect(s.trees.list[0].cells.size).toBe(3);

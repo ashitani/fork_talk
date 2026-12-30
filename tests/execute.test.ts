@@ -15,6 +15,7 @@ const dump = () => JSON.stringify(["maps", "nodes", "edges"].map((t) => db.prepa
 const graph = (id = 1) => getGraph(db, id)!;
 
 const COMMANDS: Command[] = [
+  { type: "setInterest", id: 6, interest: 1 },
   { type: "addNode", mapId: 1, parentId: 7, relation: "branch", title: "新しい枝", gist: "", kind: "question" },
   { type: "addNode", mapId: 1, parentId: null, relation: "branch", title: "独立", gist: "", kind: "topic" },
   { type: "updateNode", id: 2, title: "変更後", gist: "要旨", kind: "claim" },

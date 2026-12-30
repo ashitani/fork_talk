@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { z } from "zod";
@@ -12,10 +12,12 @@ const TIMEOUT = 240_000;
 const MAX_PARALLEL = 3;
 
 export type Effort = "low" | "medium" | "high";
+/** system は、続けて話す間は同じ文章にする。同じなら2回目からは読み込み済みのものが使われ、利用枠をほとんど使わない */
 interface Ask { system: string; prompt: string; effort: Effort; signal?: AbortSignal }
 
 // 他のプロジェクトの設定や CLAUDE.md を拾わないよう、空の場所で動かす
 const cwd = mkdtempSync(join(tmpdir(), "fork-talk-"));
+let calls = 0;
 let running = 0;
 const waiting: (() => void)[] = [];
 
@@ -24,11 +26,15 @@ interface ResultEvent { type: "result"; is_error?: boolean; result?: string; str
 async function invoke(ask: Ask, extra: string[], onLine: (event: Record<string, unknown>) => void): Promise<ResultEvent> {
   if (running >= MAX_PARALLEL) await new Promise<void>((go) => waiting.push(go));
   running++;
+  // ほかのノードの会話も入るので、起動の引数には載せず、本人だけが読めるファイルで渡す
+  const systemFile = join(cwd, `system-${++calls}.txt`);
   try {
+    mkdirSync(cwd, { recursive: true, mode: 0o700 });
+    writeFileSync(systemFile, ask.system, { mode: 0o600 });
     return await new Promise((resolve, reject) => {
       const child = spawn(BIN, [
         "-p", "--safe-mode", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
-        "--model", MODEL, "--effort", ask.effort, "--system-prompt", ask.system, ...extra,
+        "--model", MODEL, "--effort", ask.effort, "--system-prompt-file", systemFile, ...extra,
       ], { cwd, stdio: ["pipe", "pipe", "pipe"], signal: ask.signal, timeout: TIMEOUT });
       let rest = "";
       let err = "";
@@ -58,6 +64,7 @@ async function invoke(ask: Ask, extra: string[], onLine: (event: Record<string, 
       });
     });
   } finally {
+    rmSync(systemFile, { force: true });
     running--;
     waiting.shift()?.();
   }

@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { Command } from "../src/commands.ts";
-import { WIDEN, type ChatState, type Graph, type Message, type RuleDraft, type Suggestion } from "../src/types.ts";
+import { WIDEN, type ChatState, type Graph, type Interest, type Message, type RuleDraft, type Suggestion } from "../src/types.ts";
 import { askJson, askText } from "./claude.ts";
 import { boardNotes } from "./board.ts";
 import { getGraph, type Db } from "./db.ts";
+import { isDue, lastSaid, renew, wroteByAsk } from "./gist.ts";
 import { insertDraft, locate, quote, run, subtree, UserError, type Result } from "./execute.ts";
 import { record } from "./history.ts";
 import * as P from "./prompts.ts";
@@ -20,7 +21,9 @@ const SUGGEST_FROM = { split: 2, widen: 4 };
 const drafts = new Map<number, RuleDraft[]>();
 /** 最後に出した誘い。said はそのときの本人の発言の回数 */
 const suggested = new Map<number, { suggestion: Suggestion; messageId: number; said: number }>();
-const active = new Map<number, { partial: string; stop: AbortController }>();
+/** 要旨を自動で書き直している最中のノード */
+const renewing = new Set<number>();
+const active = new Map<number, { partial: string; stop: AbortController; done: Promise<void> }>();
 
 const graphOf = (db: Db, mapId: number): Graph => {
   const g = getGraph(db, mapId);
@@ -30,6 +33,9 @@ const graphOf = (db: Db, mapId: number): Graph => {
 
 const messagesOf = (db: Db, nodeId: number) =>
   db.prepare("SELECT id, role, text FROM messages WHERE node_id = ? ORDER BY id").all(nodeId) as Message[];
+/** 同じ地図の、すべてのノードの会話 */
+const talksOf = (db: Db, g: Graph, nodeId: number) => P.talks(g, nodeId,
+  db.prepare("SELECT id, node_id AS nodeId, role, text FROM messages WHERE map_id = ? AND node_id IS NOT NULL").all(g.map.id) as (Message & { nodeId: number })[]);
 function say(db: Db, nodeId: number, role: Message["role"], text: string) {
   db.prepare("INSERT INTO messages (map_id, node_id, role, text) VALUES (?, ?, ?, ?)").run(locate(db, nodeId).graph.map.id, nodeId, role, text);
 }
@@ -68,7 +74,8 @@ export async function chat(db: Db, nodeId: number, text: string | null, onText: 
   if (active.has(nodeId)) throw new UserError("まだ前の返答を作っています");
   if (text !== null) say(db, nodeId, "user", text);
   if (messagesOf(db, nodeId).at(-1)?.role !== "user") throw new UserError("答える発言がありません");
-  const job = { partial: "", stop: new AbortController() };
+  let finish = () => {};
+  const job = { partial: "", stop: new AbortController(), done: new Promise<void>((r) => { finish = r; }) };
   active.set(nodeId, job);
   try {
     const { graph, node } = locate(db, nodeId);
@@ -78,10 +85,11 @@ export async function chat(db: Db, nodeId: number, text: string | null, onText: 
     const before = suggested.get(nodeId);
     const resting = said.at(-1)!.text === WIDEN || (before !== undefined && said.length - before.said < SUGGEST_REST);
     const kinds = resting ? [] : (["split", "widen"] as const).filter((k) => said.length >= SUGGEST_FROM[k]);
-    const system = P.withBoard(P.NODE_CHAT, notes) + P.suggest(kinds, before?.suggestion.kind === "split" ? before.suggestion.items : []);
-    const talked = await talkOrEdit(system, prompt, job.stop.signal, (d) => { job.partial += d; onText(d); });
-    const { text: reply, suggestion } = talked === null
-      ? { text: await editReply(db, nodeId, job.stop.signal), suggestion: null } : takeSuggestion(talked);
+    const invite = P.suggest(kinds, before?.suggestion.kind === "split" ? before.suggestion.items : []);
+    const talked = await talkOrEdit(P.withTalks(P.withBoard(P.NODE_CHAT, notes), talksOf(db, graph, nodeId)), prompt + invite, job.stop.signal, (d) => { job.partial += d; onText(d); });
+    const { text, suggestion, interests } = talked === null
+      ? { text: await editReply(db, nodeId, job.stop.signal), suggestion: null, interests: [] } : takeMarks(talked);
+    const reply = text + applyInterests(db, graph.map.id, interests);
     if (!db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(nodeId)) {
       // 頼まれてこのノード自体を消したときは、報告を一番上のノードに残す
       const top = talked === null ? P.structureOf(graphOf(db, graph.map.id)).roots[0] : undefined;
@@ -96,6 +104,7 @@ export async function chat(db: Db, nodeId: number, text: string | null, onText: 
     say(db, nodeId, "assistant", job.partial.trim() || "（停止しました）");
   } finally {
     active.delete(nodeId);
+    finish();
   }
 }
 
@@ -119,38 +128,56 @@ async function talkOrEdit(system: string, prompt: string, signal: AbortSignal, o
   }
 }
 
-/** 返事の最後に付いた誘いの印を外して読み取る */
-export function takeSuggestion(reply: string): { text: string; suggestion: Suggestion | null } {
-  const at = reply.indexOf(P.SUGGEST_MARK);
-  if (at < 0) return { text: reply, suggestion: null };
+const LEVEL: Record<string, Interest> = { 注目: 1, ふつう: 0, 薄く: -1 };
+export interface Marks { text: string; suggestion: Suggestion | null; interests: { id: number; interest: Interest }[] }
+const markAt = (text: string) => Math.min(...P.MARKS.map((m) => text.indexOf(m)).map((i) => (i < 0 ? Infinity : i)));
+
+/** 返事の最後に付いた、誘いと注目度の印を外して読み取る */
+export function takeMarks(reply: string): Marks {
+  const at = markAt(reply);
+  if (at === Infinity) return { text: reply, suggestion: null, interests: [] };
   const mark = reply.slice(at);
-  const items = [...new Set((/split="([^"]*)"/.exec(mark)?.[1] ?? "").split(/[｜|]/).map((x) => x.trim()).filter(Boolean))].slice(0, 5);
+  const items = [...new Set((/<suggest\s+split="([^"]*)"/.exec(mark)?.[1] ?? "").split(/[｜|]/).map((x) => x.trim()).filter(Boolean))].slice(0, 5);
   // 1つだけの切り出しは誘わない
-  const suggestion: Suggestion | null = items.length > 1 ? { kind: "split", items } : /^<suggest\s+widen/.test(mark) ? { kind: "widen" } : null;
-  return { text: reply.slice(0, at).trim() || "（返事を作れませんでした。もう一度話しかけてください）", suggestion };
+  const suggestion: Suggestion | null = items.length > 1 ? { kind: "split", items } : /<suggest\s+widen/.test(mark) ? { kind: "widen" } : null;
+  const interests = [...mark.matchAll(/<interest\s+node="#?(\d+)"\s+level="([^"]*)"/g)].filter((m) => m[2] in LEVEL).map((m) => ({ id: Number(m[1]), interest: LEVEL[m[2]] }));
+  return { text: reply.slice(0, at).trim() || (interests.length ? "" : "（返事を作れませんでした。もう一度話しかけてください）"), suggestion, interests };
 }
 
-/** 誘いの印が始まったら、そこから先は流さない。印の書き出しかもしれない末尾は、決まるまで待つ */
+/** 会話で本人が評価したノードに注目度を付け（1回で戻せる）、返事に添える知らせを返す */
+function applyInterests(db: Db, mapId: number, list: Marks["interests"]): string {
+  const now = new Map(graphOf(db, mapId).nodes.map((n) => [n.id, n.interest]));
+  const news = list.filter((x) => now.has(x.id) && now.get(x.id) !== x.interest);
+  if (!news.length) return "";
+  const { labels } = record(db, () => {
+    const labels = news.map((x) => run(db, { type: "setInterest", ...x }).label);
+    return { label: labels.join("、"), mapId, labels };
+  });
+  return `\n\n（${labels.join("、")}しました）`;
+}
+
+/** 印が始まったら、そこから先は流さない。印の書き出しかもしれない末尾は、決まるまで待つ */
 function withoutMark(onText: (delta: string) => void) {
   let held = "";
   let over = false;
   return (d: string) => {
     if (over) return;
     held += d;
-    const at = held.indexOf(P.SUGGEST_MARK);
-    over = at >= 0;
+    const at = markAt(held);
+    over = at < Infinity;
     let keep = 0;
-    if (!over) for (let n = Math.min(held.length, P.SUGGEST_MARK.length - 1); n > 0 && !keep; n--) if (P.SUGGEST_MARK.startsWith(held.slice(-n))) keep = n;
+    if (!over) for (let n = Math.min(held.length, 8); n > 0 && !keep; n--) if (P.MARKS.some((m) => m.startsWith(held.slice(-n)))) keep = n;
     const out = held.slice(0, over ? at : held.length - keep);
     held = held.slice(out.length);
     if (out) onText(out);
   };
 }
 
-/** 会話と、枝分かれした先の内容から、要旨を書き直す（元に戻せる）。title が true なら見出しも */
-export async function summarize(db: Db, nodeId: number, title: boolean): Promise<Result> {
+/** 会話と、枝分かれした先の内容から、要旨を作る。title が true なら見出しも。upto は材料にした最後の発言 */
+async function digest(db: Db, nodeId: number, title: boolean): Promise<{ title: string | null; gist: string; upto: number }> {
   const { graph, node, structure: s } = locate(db, nodeId);
   const talk = messagesOf(db, nodeId);
+  const upto = lastSaid(db, nodeId);
   // 真っすぐ続くノードは次の話なので含めない
   const branches = s.children.get(nodeId)!.filter((c) => s.treeEdge.get(c)!.kind === "branch");
   const under = branches.flatMap((c) => subtree(s, c));
@@ -168,12 +195,33 @@ export async function summarize(db: Db, nodeId: number, title: boolean): Promise
   ].filter(Boolean).join("\n\n");
   const r = await askJson({ system: title ? P.withRules(P.summary(true), readRules()) : P.summary(false), effort: "low", prompt }, z.object({ title: z.string().nullable(), gist: z.string() }));
   if (!r.gist.trim()) throw new UserError("要旨を作れませんでした。もう一度試してください");
+  return { title: r.title, gist: r.gist.trim(), upto };
+}
+
+/** 頼まれて要旨を書き直す（元に戻せる） */
+export async function summarize(db: Db, nodeId: number, title: boolean): Promise<Result> {
+  const r = await digest(db, nodeId, title);
   return record(db, () => {
     const now = locate(db, nodeId); // 待つ間に消されたり、別のマップへ移ったりしていないか
     const name = (title && r.title?.trim()) || now.node.title;
-    db.prepare("UPDATE nodes SET title = ?, gist = ? WHERE id = ?").run(name, r.gist.trim(), nodeId);
+    db.prepare("UPDATE nodes SET title = ?, gist = ? WHERE id = ?").run(name, r.gist, nodeId);
+    wroteByAsk(db, nodeId, r.upto);
     return { label: `${quote(name)}の要旨を更新`, mapId: now.graph.map.id, nodeId: null };
   });
+}
+
+/** 話していたノードを離れたときに、会話が進んでいれば要旨を書き直す。変えたら true。返事を作っている途中なら、終わるのを待つ */
+export async function refreshGist(db: Db, nodeId: number): Promise<boolean> {
+  await active.get(nodeId)?.done;
+  if (renewing.has(nodeId) || !isDue(db, nodeId)) return false;
+  renewing.add(nodeId);
+  try {
+    const was = locate(db, nodeId).node.gist;
+    const r = await digest(db, nodeId, false);
+    return renew(db, nodeId, was, r.gist, r.upto);
+  } finally {
+    renewing.delete(nodeId);
+  }
 }
 
 /** 指示に沿った続きを AI の分岐として作る */
@@ -227,9 +275,9 @@ export async function findGaps(db: Db, mapId: number, signal?: AbortSignal): Pro
 }
 
 const Operation = z.object({
-  op: z.enum(["addNode", "updateNode", "deleteNode", "reparent", "addMerge", "removeLine", "splitMap", "renameMap", "findGaps"]),
+  op: z.enum(["addNode", "updateNode", "setInterest", "deleteNode", "reparent", "addMerge", "removeLine", "splitMap", "renameMap", "findGaps"]),
   ref: z.string().nullable(), node: z.string().nullable(), target: z.string().nullable(),
-  title: z.string().nullable(), gist: z.string().nullable(), kind: Kind.nullable(), relation: Relation.nullable(),
+  title: z.string().nullable(), gist: z.string().nullable(), kind: Kind.nullable(), relation: Relation.nullable(), interest: z.number().nullable(),
 });
 
 /** 地図の変更の依頼に応える。AI が並べた操作を検証し、まとめて 1 回分として実行する */
@@ -238,7 +286,7 @@ async function editReply(db: Db, nodeId: number, signal: AbortSignal): Promise<s
   const mapId = graph.map.id;
   const notes = boardNotes(db, mapId);
   const r = await askJson({
-    system: P.withBoard(P.withRules(P.EDIT_MAP, readRules()), notes), effort: "medium", signal,
+    system: P.withTalks(P.withBoard(P.withRules(P.EDIT_MAP, readRules()), notes), talksOf(db, graph, nodeId)), effort: "medium", signal,
     prompt: `${P.nodeContext(graph, nodeId)}\n\n${P.board(notes)}${P.ruleDrafts(drafts.get(nodeId) ?? [])}<conversation>\n${P.transcript(messagesOf(db, nodeId))}\n</conversation>\n\n最後の依頼に応えてください。`,
   }, z.object({ reply: z.string(), operations: z.array(Operation), rules: z.array(z.object({ replaces: z.string().nullable(), text: z.string() })) }));
 
@@ -284,6 +332,7 @@ function applyOperations(db: Db, mapId: number, ops: z.infer<typeof Operation>[]
         cmd = { type: "updateNode", id: n.id, title: o.title ?? n.title, gist: o.gist ?? n.gist, kind: o.kind ?? n.kind };
         break;
       }
+      case "setInterest": cmd = { type: "setInterest", id: idOf(o.node), interest: o.interest }; break;
       case "deleteNode": cmd = { type: "deleteNode", id: idOf(o.node) }; break;
       case "reparent": cmd = { type: "reparent", id: idOf(o.node), parentId: optional(o.target), relation }; break;
       case "addMerge": cmd = { type: "addMerge", fromId: idOf(o.node), toId: idOf(o.target), label: "合流" }; break;
@@ -301,6 +350,7 @@ function applyOperations(db: Db, mapId: number, ops: z.infer<typeof Operation>[]
     const parsed = Command.safeParse(cmd);
     if (!parsed.success) throw new UserError(`AIの操作 ${o.op} の指定が足りません`);
     const result = run(db, parsed.data);
+    if (o.op === "updateNode" && o.gist !== null) wroteByAsk(db, idOf(o.node), lastSaid(db, idOf(o.node)));
     if (o.op === "addNode") {
       db.prepare("UPDATE nodes SET origin = 'ai' WHERE id = ?").run(result.nodeId);
       if (o.ref) refs.set(o.ref, result.nodeId!);

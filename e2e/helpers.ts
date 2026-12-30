@@ -34,8 +34,8 @@ export const problems = (page: Page) => page.evaluate(() => {
     const talks = card.querySelector(".talks")?.getBoundingClientRect();
     if (!talks) continue;
     const text = document.createRange();
-    text.setStart(h.firstChild!, h.firstChild!.textContent!.length - 1);
-    text.setEnd(h.firstChild!, h.firstChild!.textContent!.length);
+    text.setStart(h.lastChild!, h.lastChild!.textContent!.length - 1);
+    text.setEnd(h.lastChild!, h.lastChild!.textContent!.length);
     const end = text.getBoundingClientRect();
     if (talks.top > end.bottom || talks.bottom < end.top || talks.left < end.right || Math.abs(talks.right - box.right) > 18) out.push(`吹き出しの位置: ${h.textContent}`);
   }

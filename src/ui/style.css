@@ -13,6 +13,7 @@
   --danger: light-dark(#b3261e, #f2908a);
   --talk: light-dark(#2f62b5, #8db4f2);
   --talk-bg: color-mix(in srgb, var(--talk) 18%, var(--card));
+  --star: light-dark(#d98a00, #f2b63c);
   --question: light-dark(#7a3b8f, #cf9be0);
   font-family: "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
 }
@@ -60,6 +61,11 @@ marker path { fill: none; stroke: var(--edge); stroke-width: 2; }
 /* 補完の候補。まだ地図の一部ではないので薄く見せる */
 .node.ghost .card { background: color-mix(in srgb, var(--card) 45%, transparent); border-style: dashed; }
 .node.ghost h2 { color: var(--soft); }
+/* 関心の薄いノード。読めるが、目には入りにくくする */
+.node.faint .card { background: color-mix(in srgb, var(--card) 40%, var(--bg)); border-color: color-mix(in srgb, var(--line) 60%, var(--bg)); }
+.node.faint .card.focused { border-color: var(--main); }
+.node.faint h2 { font-weight: 400; color: color-mix(in srgb, var(--soft) 85%, var(--bg)); }
+.star { width: 1em; height: 1em; margin-right: .3em; vertical-align: -.12em; fill: var(--star); }
 .sheet { position: absolute; inset: 0; background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
 .card h2 { flex: 1; min-width: 0; font-size: 18px; line-height: 1.4; font-weight: 600; line-break: strict; overflow-wrap: anywhere; text-wrap: pretty; word-break: auto-phrase; }
 .gist { font-size: 15px; line-height: 1.7; color: var(--soft); padding-left: 10px; border-left: 3px solid var(--line); }
@@ -98,7 +104,14 @@ button.danger { background: var(--danger) !important; border-color: var(--danger
 .about .line { display: flex; align-items: flex-start; gap: 2px; }
 .about .name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .about .name h2 { display: inline; margin-right: 8px; }
-.about .name .tags { display: inline-flex; vertical-align: 2px; }
+.about .name .tags { display: inline-flex; margin-right: 6px; vertical-align: 2px; }
+.about .interest { display: inline-flex; gap: 4px; vertical-align: 2px; }
+.about .interest button { padding: 0 7px; border-radius: 9px; font-size: 12px; line-height: 18px; color: var(--soft); background: none; white-space: nowrap; }
+.about .interest button:hover { background: var(--inner); }
+.about .interest .star { fill: none; stroke: currentColor; stroke-width: 2; }
+.about .interest button[aria-pressed="true"] { color: var(--ink); font-weight: 600; background: var(--inner); border-color: var(--soft); }
+.about .interest button[aria-pressed="true"] .star { fill: var(--star); stroke: none; }
+.about .restore { margin-left: 4px; padding: 0 2px; font-size: 12px; color: var(--soft); background: none; border: 0; text-decoration: underline; }
 .about .gist { max-height: 24vh; overflow-y: auto; white-space: pre-wrap; line-break: strict; overflow-wrap: anywhere; }
 .about .gist.none { color: color-mix(in srgb, var(--soft) 75%, transparent); }
 .about .refresh { display: inline-grid; place-items: center; width: 26px; height: 24px; margin-left: 4px; padding: 0; vertical-align: -5px; color: var(--soft); background: none; border: 0; border-radius: 6px; }

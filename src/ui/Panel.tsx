@@ -1,7 +1,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import type { Command } from "../commands.ts";
 import type { Gap, Graph, GraphNode, MapInfo, NodeKind } from "../types.ts";
-import { KIND, Tags } from "./Card.tsx";
+import { KIND, Star, Tags } from "./Card.tsx";
 import { Chat } from "./Chat.tsx";
 import { Menu } from "./Menu.tsx";
 import { useDragSize } from "./useDragSize.ts";
@@ -19,7 +19,7 @@ interface Props {
   onClose: () => void; onSelect: (id: number) => void;
   run: (c: Command) => Promise<boolean>; ask: (a: Ask) => void; link: () => void;
   develop: (nodeId: number) => void; summarize: (nodeId: number, title: boolean) => void; approveGap: (g: Gap, develop: boolean) => void;
-  onChat: () => void;
+  onChat: () => void; onLeave: (nodeId: number) => void; restoreGist: (nodeId: number) => void;
 }
 
 export function KindSelect({ value }: { value: NodeKind }) {
@@ -79,7 +79,7 @@ function GapPane({ graph, gap, run, approveGap, busy }: Props & { gap: Gap }) {
   );
 }
 
-function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy, onChat }: Props & { node: GraphNode }) {
+function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy, onChat, onLeave, restoreGist }: Props & { node: GraphNode }) {
   const [editing, setEditing] = useState(false);
   /** ここから消せる線。続き・分岐の線は、下のノードの側にだけ出す */
   const lines = graph.edges.filter((e) => e.toId === node.id || (e.kind === "merge" && e.fromId === node.id));
@@ -109,10 +109,17 @@ function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy,
   /** 要旨にまとめる中身があるか。真っすぐ続くノードは次の話なので数えない */
   const material = node.talks > 0 || graph.edges.some((e) => e.fromId === node.id && e.kind === "branch");
   return (
-    <Chat nodeId={node.id} onDone={onChat} pinned={(
+    <Chat nodeId={node.id} onDone={onChat} onLeave={() => onLeave(node.id)} pinned={(
         <div className="about">
           <div className="line">
-            <div className="name"><h2>{node.title}</h2><Tags node={node} /></div>
+            <div className="name"><h2>{node.title}</h2><Tags node={node} />
+              <span className="interest" role="group" aria-label="注目度">
+                {([[1, "注目", "関心のあるノード。AIの提案は、この方向を伸ばします"], [-1, "薄く", "関心の薄いノード。AIは、似た案を出さなくなります"]] as const).map(([v, name, note]) => (
+                  <button key={v} aria-pressed={node.interest === v} title={node.interest === v ? "押すと、ふつうに戻ります" : note}
+                    onClick={() => void run({ type: "setInterest", id: node.id, interest: node.interest === v ? 0 : v })}>{v === 1 && <Star />}{name}</button>
+                ))}
+              </span>
+            </div>
             <button className="edit-button" aria-label="編集" title="見出しと要旨を編集" onClick={() => setEditing(true)}>
               {icon(<path d="M12.5 20H21M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />)}
             </button>
@@ -147,6 +154,7 @@ function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy,
               title={material ? "会話と、ここから分かれたノードの内容をまとめ直します" : "ここで会話するか、分岐を作ると、まとめられます"}>
               {icon(<path d="M20 5v5h-5M4 19v-5h5M19 10a7.5 7.5 0 0 0-13.5-2.5M5 14a7.5 7.5 0 0 0 13.5 2.5" />)}
             </button>
+            {node.renewed && <button className="restore" title="会話に合わせて自動で書き直した要旨です。戻すと、以後は自動で変えません" onClick={() => restoreGist(node.id)}>前の要旨に戻す</button>}
           </p>
         </div>
       )} />

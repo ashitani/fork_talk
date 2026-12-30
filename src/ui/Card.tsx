@@ -19,11 +19,14 @@ export const Tags = memo(function Tags({ node }: { node: GraphNode }) {
   return <div className="tags">{tags.map(([name, text]) => <span key={text} className={`tag ${name}`}>{text}</span>)}</div>;
 });
 
+/** 注目の印。見出しの頭に置く */
+export const Star = () => <svg className="star" viewBox="0 0 24 24" role="img" aria-label="注目"><path d="M12 2.6l2.9 6 6.5.9-4.7 4.6 1.1 6.5L12 17.5l-5.8 3.1 1.1-6.5L2.6 9.5l6.5-.9Z" /></svg>;
+
 /** 地図のカード。会話の量は見出しの最後の行の右端に置き、それだけのために行を増やさない */
 export const Face = memo(function Face({ node }: { node: GraphNode }) {
   return (
     <>
-      <h2>{node.title}</h2>
+      <h2>{node.interest === 1 && <Star />}{node.title}</h2>
       {node.talks > 0 && <span className="talks" title={`ここで${node.talks}回話しました`} aria-label={`会話${node.talks}回`}>{node.talks}</span>}
     </>
   );

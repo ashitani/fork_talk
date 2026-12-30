@@ -1,15 +1,16 @@
 #!/usr/bin/env node
 // テスト用の偽の claude。システムプロンプトから用途を見分け、決まった答えを返す
+import { readFileSync } from "node:fs";
 import { text } from "node:stream/consumers";
 
 const arg = (name) => process.argv[process.argv.indexOf(name) + 1];
-const system = arg("--system-prompt");
+const system = readFileSync(arg("--system-prompt-file"), "utf8");
 const prompt = await text(process.stdin);
 const out = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const said = [...prompt.matchAll(/<person>\n([\s\S]*?)\n<\/person>/g)].map((m) => m[1]);
 const last = said.at(-1) ?? "";
-const op = (o) => ({ ref: null, node: null, target: null, title: null, gist: null, kind: null, relation: null, ...o });
+const op = (o) => ({ ref: null, node: null, target: null, title: null, gist: null, kind: null, relation: null, interest: null, ...o });
 const words = { title: "題", gist: "要旨の文です。" };
 
 if (last.includes("失敗して")) {
@@ -17,7 +18,7 @@ if (last.includes("失敗して")) {
   process.exit(1);
 }
 if (arg("--output-format") === "stream-json") {
-  const reply = /まとめて|壊れた|ルールは？|消して|ルールに足して|案を直して|ノードに分けて/.test(last) ? "<edit-map/>" : `「${last}」への返事です。${last.includes("案が三つ") ? '\n<suggest split="甲の案｜乙の案｜丙の案"/>' : last.includes("うーん") ? "\n<suggest widen/>" : ""}`;
+  const reply = /まとめて|壊れた|ルールは？|消して|ルールに足して|案を直して|ノードに分けて/.test(last) ? "<edit-map/>" : `「${last}」への返事です。${last.includes("ほかの会話は？") ? (system.split("<talks>\n")[1] ?? "なし").split("\n</talks>")[0] : ""}${last.includes("これは面白い") ? `\n<interest node="${prompt.match(/<selected_node>\n#(\d+)/)[1]}" level="注目"/>` : ""}${last.includes("案が三つ") ? '\n<suggest split="甲の案｜乙の案｜丙の案"/>' : last.includes("うーん") ? "\n<suggest widen/>" : ""}`;
   if (last.includes("ゆっくり")) for (let i = 0; i < 100; i++) { delta("あ"); await wait(100); }
   for (const c of reply.match(/.{1,4}/gsu)) { delta(c); await wait(10); }
   out({ type: "result", is_error: false, result: reply });

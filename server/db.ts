@@ -145,6 +145,16 @@ const MIGRATIONS = [
   CREATE TABLE board_cursor (url TEXT PRIMARY KEY, last INTEGER NOT NULL);
   CREATE TABLE board_inbox (post INTEGER PRIMARY KEY, thread INTEGER NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, ts INTEGER NOT NULL);
   `,
+  // 注目度と、要旨の自動更新の控え（server/gist.ts）。gists は元に戻すの対象にしない。
+  // hand は手で書いた要旨、auto は自動で書いた要旨、prev はその前の要旨、upto はどの発言までを要旨に入れたか
+  `
+  ALTER TABLE nodes ADD COLUMN interest INTEGER NOT NULL DEFAULT 0 CHECK (interest IN (-1, 0, 1));
+  CREATE TABLE gists (node_id INTEGER PRIMARY KEY, upto INTEGER NOT NULL DEFAULT 0, hand TEXT, auto TEXT, prev TEXT);
+  INSERT INTO gists (node_id, hand) SELECT id, gist FROM nodes WHERE origin = 'manual' AND gist <> '';
+  INSERT OR REPLACE INTO gists (node_id, hand)
+    SELECT c.row_id, json_extract(c.after, '$.gist') FROM changes c JOIN ops o ON o.id = c.op_id
+    WHERE c.tbl = 'nodes' AND o.label LIKE '%を編集' AND c.before IS NOT NULL AND json_extract(c.after, '$.gist') <> json_extract(c.before, '$.gist') ORDER BY c.id;
+  `,
 ];
 
 export function openDb(path: string): Db {
@@ -179,10 +189,11 @@ export function getGraph(db: Db, mapId: number): Graph | null {
   const map = listMaps(db).find((m) => m.id === mapId);
   if (!map) return null;
   const nodes = db.prepare(
-    `SELECT id, map_id AS mapId, title, role, gist, kind, level, origin,
+    `SELECT id, map_id AS mapId, title, role, gist, kind, level, origin, interest,
+       EXISTS (SELECT 1 FROM gists g WHERE g.node_id = nodes.id AND g.prev IS NOT NULL AND g.auto = nodes.gist) AS renewed,
        (SELECT count(*) FROM messages m WHERE m.node_id = nodes.id AND m.role = 'user') AS talks
      FROM nodes WHERE map_id = ? ORDER BY id`,
-  ).all(mapId) as GraphNode[];
+  ).all(mapId).map((n) => ({ ...(n as GraphNode), renewed: !!(n as GraphNode).renewed }));
   const edges = db.prepare(
     `SELECT e.id, e.from_id AS fromId, e.to_id AS toId, e.kind, e.label FROM edges e
      JOIN nodes a ON a.id = e.from_id JOIN nodes b ON b.id = e.to_id

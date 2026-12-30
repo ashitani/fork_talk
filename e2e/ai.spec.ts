@@ -338,3 +338,47 @@ test("「広げて」と頼めて、地図は勝手に変わらない", async ({
   await page.screenshot({ path: `test-results/shots/${info.project.name}-広げて.png` });
   await expect(page.getByTestId("count")).toHaveText(/\/17$/);
 });
+
+test("注目度を付けると地図の見え方が変わり、もう一度押すと戻る", async ({ page }, info) => {
+  const a = page.locator(".world .node", { hasText: "種からの収穫は遠い" });
+  const b = page.locator(".world .node", { hasText: "室内に照明は必要か" });
+  const level = (name: string) => page.getByRole("group", { name: "注目度" }).getByRole("button", { name });
+  await a.locator(".card").click();
+  await level("注目").click();
+  await expect(level("注目")).toHaveAttribute("aria-pressed", "true");
+  await expect(a.getByRole("img", { name: "注目" })).toBeVisible();
+  await b.locator(".card").click();
+  await level("薄く").click();
+  await expect(b).toHaveClass(/faint/);
+  await idle(page);
+  expect(await problems(page)).toEqual([]);
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-注目度.png` });
+  await level("薄く").click();
+  await expect(b).not.toHaveClass(/faint/);
+  // 話して付ける
+  await send(page, "これは面白い");
+  await expect(page.getByText("を注目にしました")).toBeVisible();
+  await expect(b.getByRole("img", { name: "注目" })).toBeVisible();
+  for (let i = 0; i < 4; i++) await page.getByRole("button", { name: "元に戻す" }).click();
+  await expect(page.locator(".world .star")).toHaveCount(0);
+});
+
+test("3回話して別のノードへ移ると要旨が書き直され、前の要旨に戻せる", async ({ page }, info) => {
+  const gist = page.locator(".about .gist");
+  await card(page, "育つのは遅く傷むのは早い").click();
+  const was = await gist.innerText();
+  for (const t of ["一つ目", "二つ目", "三つ目"]) {
+    await send(page, t);
+    await expect(page.getByText(`「${t}」への返事です。`)).toBeVisible();
+    await expect(page.getByRole("button", { name: "送信" })).toBeVisible();
+  }
+  await expect(gist).toHaveText(was);
+  const renewed = page.waitForResponse((r) => r.url().endsWith("/api/gist/refresh"));
+  await card(page, "種からの収穫は遠い").click();
+  expect(await (await renewed).json()).toEqual({ changed: true });
+  await card(page, "育つのは遅く傷むのは早い").click();
+  await expect(gist).toContainText("まとめ：会話3件");
+  await page.screenshot({ path: `test-results/shots/${info.project.name}-自動の要旨.png` });
+  await page.getByRole("button", { name: "前の要旨に戻す" }).click();
+  await expect(gist).toHaveText(was);
+});

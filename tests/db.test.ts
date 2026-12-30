@@ -34,7 +34,7 @@ function upgrade(version: 4 | 5, setup: string, check: (db: Db) => void) {
     for (const t of ["nodes", "splits", "gaps"]) for (const c of ["label", "body"]) old.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     old.exec("ALTER TABLE chapters ADD COLUMN badge TEXT NOT NULL DEFAULT ''; DROP TABLE old_texts");
     if (version === 4) for (const c of ["ox", "oy", "lox", "loy", "hox", "hoy"]) old.exec(`ALTER TABLE nodes ADD COLUMN ${c} REAL NOT NULL DEFAULT 0`);
-    old.exec(`INSERT INTO maps (id, title) VALUES (1, 'm'); DROP TABLE board_threads; DROP TABLE board_posts; DROP TABLE board_cursor; DROP TABLE board_inbox; ${setup}; PRAGMA user_version = ${version}`);
+    old.exec(`INSERT INTO maps (id, title) VALUES (1, 'm'); DROP TABLE board_threads; DROP TABLE board_posts; DROP TABLE board_cursor; DROP TABLE board_inbox; DROP TABLE gists; ALTER TABLE nodes DROP COLUMN interest; ${setup}; PRAGMA user_version = ${version}`);
     old.close();
     const db = openDb(path);
     check(db);
@@ -70,6 +70,8 @@ it("見出しと本文が別だった頃のDBは、短い見出しと要旨に�
       (1, 'chapters', 9, '{"id":9,"head_id":3,"badge":"②"}', NULL),
       (2, 'nodes', 1, '${row({ id: 1, label: "前の短い", gist: "要旨" })}', '${row({ id: 1, label: "短い", gist: "要旨" })}'),
       (3, 'nodes', 1, '${row({ id: 1, label: "短い", gist: "要旨", body: "前" })}', '${row({ id: 1, label: "短い", gist: "要旨" })}')`, (db) => {
+    // 手で書いた要旨は、自動更新から守る
+    expect(db.prepare("SELECT node_id, hand FROM gists ORDER BY node_id").all()).toEqual([{ node_id: 2, hand: "本文だけ" }]);
     const texts = () => getGraph(db, 1)!.nodes.map((n) => [n.title, n.gist]);
     expect(texts()).toEqual([["短い", "要旨"], ["見出しだけ", "本文だけ"]]);
     expect(db.prepare("SELECT title, body FROM old_texts WHERE tbl = 'nodes' ORDER BY row_id").all()).toEqual([{ title: "長い見出し", body: "本文" }, { title: "見出しだけ", body: "本文だけ" }]);

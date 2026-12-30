@@ -15,7 +15,7 @@ const Own = z.object({
   title: z.string().trim().min(1),
   nodes: z.array(z.object({
     id: z.number(), title: z.string(), role: z.string().nullable().default(null), gist: text, kind: Kind, label: z.string().optional(), body: z.string().optional(),
-    level: z.number().default(2), origin: z.enum(["original", "bridge", "ai", "manual"]),
+    level: z.number().default(2), origin: z.enum(["original", "bridge", "ai", "manual"]), interest: z.union([z.literal(-1), z.literal(0), z.literal(1)]).default(0),
   }).transform(({ label, body, ...n }) => ({ ...n, title: label || n.title, gist: n.gist || body || "" }))).max(5000),
   edges: z.array(z.object({ fromId: z.number(), toId: z.number(), kind: EdgeKind, label: text })),
   messages: z.array(z.object({ nodeId: z.number().nullable(), role: z.enum(["user", "assistant"]), text: z.string() })).default([]),
@@ -34,7 +34,7 @@ export function exportMap(db: Db, mapId: number): Own {
   if (!g) throw new UserError("マップが見つかりません");
   return {
     format: "fork-talk", version: 1, title: g.map.title,
-    nodes: g.nodes.map(({ mapId: _m, talks: _t, ...n }) => n),
+    nodes: g.nodes.map(({ mapId: _m, talks: _t, renewed: _r, ...n }) => n),
     edges: g.edges.map(({ id: _, ...e }) => e),
     messages: db.prepare("SELECT node_id AS nodeId, role, text FROM messages WHERE map_id = ? ORDER BY id").all(mapId) as Own["messages"],
   };
@@ -46,7 +46,7 @@ function parse(data: unknown): Own {
   const muse = Muse.safeParse(data);
   if (!muse.success) throw new UserError("読み込めない形式です。Fork Talk で書き出した JSON か、Muse の getgraph の JSON を選んでください");
   const m = convertMuse(muse.data as unknown as MuseExport);
-  return { format: "fork-talk", version: 1, title: m.title, messages: [], edges: m.edges, nodes: m.nodes };
+  return { format: "fork-talk", version: 1, title: m.title, messages: [], edges: m.edges, nodes: m.nodes.map((n) => ({ ...n, interest: 0 })) };
 }
 
 /** いつも新しいマップとして読み込む。今あるマップは変えない */
@@ -59,10 +59,10 @@ export function importMap(db: Db, data: unknown): Result {
 export function insertMap(db: Db, src: Own): number {
   const mapId = Number(db.prepare("INSERT INTO maps (title) VALUES (?)").run(src.title).lastInsertRowid);
   const ids = new Map<number, number>();
-  const node = db.prepare(`INSERT INTO nodes (map_id,title,role,gist,kind,level,origin)
-    VALUES (@mapId,@title,@role,@gist,@kind,@level,@origin)`);
-  for (const { id, title, role, gist, kind, level, origin } of src.nodes) {
-    ids.set(id, Number(node.run({ mapId, title, role, gist, kind, level, origin }).lastInsertRowid));
+  const node = db.prepare(`INSERT INTO nodes (map_id,title,role,gist,kind,level,origin,interest)
+    VALUES (@mapId,@title,@role,@gist,@kind,@level,@origin,@interest)`);
+  for (const { id, title, role, gist, kind, level, origin, interest } of src.nodes) {
+    ids.set(id, Number(node.run({ mapId, title, role, gist, kind, level, origin, interest }).lastInsertRowid));
   }
   const at = (id: number) => {
     const v = ids.get(id);
