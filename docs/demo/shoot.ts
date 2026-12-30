@@ -35,6 +35,9 @@ const idle = async (page: Page) => {
   await wait(150);
   await page.locator('.map[data-idle="true"]').waitFor();
 };
+const HAND = "片手がふさがるのを防ぐ";
+const RING = "柄に前腕の輪を付けた傘";
+const star = (page: Page) => page.getByRole("group", { name: "注目度" }).getByRole("button", { name: "注目" });
 /** 「ノードに分ける」の返事は一度に届くので、文面で待つ */
 const edited = async (page: Page) => {
   await page.getByText("実行した操作：").waitFor();
@@ -62,6 +65,8 @@ async function film(url: string) {
   const page = await browser.newPage({ viewport: SIZE, colorScheme: "light", locale: "ja-JP" });
   await page.addInitScript(drawCursor);
   await page.goto(url);
+  await idle(page);
+  await button(page, "全体").click();
   await idle(page);
 
   let at = { x: 640, y: 700 };
@@ -91,36 +96,36 @@ async function film(url: string) {
   });
   await cdp.send("Page.startScreencast", { format: "png" });
 
-  await wait(1200);
-  await click(card(page, "人が来るきっかけ"));
-  await idle(page);
-  await wait(900);
-  await click(page.getByLabel("メッセージ"));
-  await page.keyboard.type("用がなくても寄れる理由って、たとえば？", { delay: 65 });
-  await wait(400);
-  await click(button(page, "送信"));
-  await answered(page);
-  await wait(1400);
-  await click(button(page, "ノードに分ける"));
-  await edited(page);
-  await wait(900);
-  await click(button(page, "全体"));
-  await idle(page);
-  await wait(1300);
-  await click(card(page, "夜ふかし営業"));
-  await idle(page);
-  await wait(600);
-  await click(button(page, "広げて"));
-  await answered(page);
-  await wait(2200);
-  await click(button(page, "横"));
-  await click(button(page, "全体"));
-  await idle(page);
-  await wait(1500);
-  await click(button(page, "樹形"));
-  await click(button(page, "全体"));
+  await wait(1000);
+  await click(card(page, HAND));
   await idle(page);
   await wait(1800);
+  await click(button(page, "広げて"));
+  await answered(page);
+  await wait(1500);
+  await click(page.getByLabel("メッセージ"));
+  await page.keyboard.type("なるほどねえ", { delay: 90 });
+  await wait(300);
+  await click(button(page, "送信"));
+  await answered(page);
+  await wait(1200);
+  await click(button(page, "ノードに分ける"));
+  await edited(page);
+  await wait(700);
+  await click(button(page, "全体"));
+  await idle(page);
+  await wait(1200);
+  await click(card(page, RING));
+  await idle(page);
+  await wait(500);
+  await click(star(page));
+  await wait(1000);
+  await click(button(page, "注目だけ"));
+  await idle(page);
+  await wait(500);
+  await click(button(page, "全体"));
+  await idle(page);
+  await wait(2500);
   await cdp.send("Page.stopScreencast");
   const end = Date.now() / 1000;
   await browser.close();
@@ -138,49 +143,46 @@ async function photos(url: string) {
     const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2, colorScheme, locale: "ja-JP" });
     await page.goto(url);
     await idle(page);
+    await button(page, "全体").click();
+    await idle(page);
     return page;
   };
   const shot = (page: Page, name: string) => page.screenshot({ path: join(images, `${name}.png`) });
 
   const page = await open("light");
-  await button(page, "隙間を埋める").click();
-  await page.getByText("補完の候補を2件").waitFor();
-  await page.getByText("補完の候補を2件").waitFor({ state: "hidden", timeout: 8000 });
-  await button(page, "全体").click();
+  await card(page, HAND).click();
+  await page.getByTitle("等倍に戻す").click();
   await idle(page);
-  await shot(page, "gaps");
-  for (let i = 0; i < 2; i++) {
-    await page.locator(".world .ghost .card").first().click();
-    await button(page, "却下する").click();
-    await idle(page);
-  }
+  await shot(page, "chat");
 
-  await card(page, "人が来るきっかけ").click();
-  await page.getByLabel("メッセージ").fill("用がなくても寄れる理由って、たとえば？");
+  await page.getByLabel("メッセージ").fill("なるほどねえ");
   await button(page, "送信").click();
   await answered(page);
   await button(page, "ノードに分ける").click();
   await edited(page);
-  await card(page, "夜ふかし営業").click();
-  await button(page, "広げて").click();
-  await answered(page);
+  await card(page, RING).click();
+  await star(page).click();
+  await button(page, "横").click();
   await button(page, "全体").click();
   await idle(page);
-  await shot(page, "widen");
+  // 字が読めるよう、地図の所だけを撮る
+  await page.locator(".map").screenshot({ path: join(images, "interest.png") });
 
   const dark = await open("dark");
-  await button(dark, "横").click();
+  await button(dark, "注目だけ").click();
   await idle(dark);
-  await card(dark, "棚を町の人が選ぶ").click();
+  await card(dark, RING).click();
   await button(dark, "全体").click();
   await idle(dark);
-  await shot(dark, "horizontal-dark");
+  await shot(dark, "starred-dark");
   await browser.close();
 }
 
 mkdirSync(images, { recursive: true });
 try {
-  await Promise.all([withServer(5192, film), withServer(5193, photos)]);
+  // 片方が失敗しても、もう片方のサーバーを止めるまで待つ
+  const done = await Promise.allSettled([withServer(5192, film), withServer(5193, photos)]);
+  for (const d of done) if (d.status === "rejected") throw d.reason;
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }
