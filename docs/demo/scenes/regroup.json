@@ -1,0 +1,112 @@
+{
+  "map": {
+    "format": "fork-talk", "version": 1, "title": "傘を再発明する",
+    "nodes": [
+      {"id": 1, "title": "傘を再発明する", "gist": "", "kind": "topic", "level": 1, "origin": "manual", "interest": 0},
+      {"id": 2, "title": "差す傘を作り直す", "gist": "雨の中を傘で歩く前提の案。防ぐ性能より、閉じた後に濡れた布を持ち歩く不快さをなくすことを狙う。", "kind": "claim", "level": 2, "origin": "ai", "interest": 0},
+      {"id": 3, "title": "傘を差す場面を減らす", "gist": "傘の形は変えず、通る道、出かける時刻、雨の強さのほうを変えて、傘の出番を減らす案。", "kind": "claim", "level": 2, "origin": "ai", "interest": 0},
+      {"id": 4, "title": "カバンとひと組で設計する傘", "gist": "袋に密閉するとカビ臭くなる。撥水の強い布で水を振り落とし、残る湿気はカバン外側のメッシュポケットで逃がす。", "kind": "claim", "level": 2, "origin": "ai", "interest": 0},
+      {"id": 5, "title": "布だけ外して返す傘", "gist": "骨と柄は自分で持ち、濡れた布は駅やビルで回収して乾かし、また使う。手を濡らさず外せないなら、傘ごと返すシェア傘に負ける。", "kind": "claim", "level": 2, "origin": "ai", "interest": 0},
+      {"id": 6, "title": "濡れない道を選ぶ地図", "gist": "最短時間でなく濡れる区間の短さで経路を選び、今ある地下道や軒をつなぐ。どちらも少ない住宅地では効かない。", "kind": "claim", "level": 2, "origin": "ai", "interest": 0},
+      {"id": 7, "title": "濡れない時間を選ぶ予定表", "gist": "雨雲レーダーと予定をつなぎ、雨の弱い時刻に外出をずらす。学校や病院、店など開始時刻が動かせない人には効かない。", "kind": "claim", "level": 2, "origin": "ai", "interest": 0},
+      {"id": 8, "title": "雨を弱める気象制御", "gist": "雨を狙って止める技術はまだない。普通の雨は必要とする人もいるので、実現しても出番は豪雨を弱めるところまで。", "kind": "claim", "level": 2, "origin": "ai", "interest": 0}
+    ],
+    "edges": [
+      {"fromId": 1, "toId": 2, "kind": "branch", "label": ""},
+      {"fromId": 1, "toId": 3, "kind": "branch", "label": ""},
+      {"fromId": 2, "toId": 4, "kind": "branch", "label": ""},
+      {"fromId": 2, "toId": 5, "kind": "branch", "label": ""},
+      {"fromId": 3, "toId": 6, "kind": "branch", "label": ""},
+      {"fromId": 3, "toId": 7, "kind": "branch", "label": ""},
+      {"fromId": 3, "toId": 8, "kind": "branch", "label": ""}
+    ],
+    "messages": [
+      {"nodeId": 1, "role": "user", "text": "ノードとしては、さしてるあいだの快適さを増やす方向と、さしたあとの不快さを減らす方向があるよね。足元濡れるのを防ぎたいんだって話は前者。"},
+      {"nodeId": 1, "role": "assistant", "text": "その分け方のほうが、今の地図より正確です。\n\n直すなら、「差す傘を作り直す」の下を「さしているあいだを快適にする」と「さしたあとの不快を減らす」に分け、カバンの案と布を外す案は後者に移します。前者には、膝下だけを別の覆いで守る案が入ります。"}
+    ]
+  },
+  "replies": {
+    "それでわけて": {
+      "text": "「差す傘を作り直す」の下を、さしているあいだとさしたあとの2つに分けました。",
+      "operations": [
+        {
+          "ref": null,
+          "node": "2",
+          "target": null,
+          "title": null,
+          "gist": "雨の中を傘で歩く前提の案。さしているあいだの快適さと、さしたあとの始末に分かれる。覆う布を増やすほど始末が増え、両者は引っ張り合う。",
+          "kind": null,
+          "relation": null,
+          "interest": null,
+          "op": "updateNode"
+        },
+        {
+          "ref": "c",
+          "node": null,
+          "target": "2",
+          "title": "さしているあいだを快適にする",
+          "gist": "風の日に足元が濡れる、片手がふさがる、という不満を減らす方向。傘を大きくすると風にあおられるので、大型化以外の手で解く。",
+          "kind": "claim",
+          "relation": "branch",
+          "interest": null,
+          "op": "addNode"
+        },
+        {
+          "ref": "d",
+          "node": null,
+          "target": "2",
+          "title": "さしたあとの不快を減らす",
+          "gist": "濡れた傘をしまうとカビ臭くなり、しっとりする。閉じた後に濡れた布を持ち歩く不快さをなくす方向。",
+          "kind": "claim",
+          "relation": "branch",
+          "interest": null,
+          "op": "addNode"
+        },
+        {
+          "ref": null,
+          "node": null,
+          "target": "c",
+          "title": "膝下だけを覆う巻き布",
+          "gist": "上半身は傘、膝下は柄に収まる薄い覆いと分担し、風の日だけ巻く。傘を大きくせずに済むが、始末する濡れ物が1つ増える。",
+          "kind": "claim",
+          "relation": "branch",
+          "interest": null,
+          "op": "addNode"
+        },
+        {
+          "ref": null,
+          "node": null,
+          "target": "c",
+          "title": "濡れても平気な裾と靴",
+          "gist": "足元を覆うのをやめ、ズボンの裾や靴を濡れても困らない素材にする。傘は小さいままで、始末する濡れた布も増えない。",
+          "kind": "claim",
+          "relation": "branch",
+          "interest": null,
+          "op": "addNode"
+        },
+        {
+          "ref": null,
+          "node": "4",
+          "target": "d",
+          "title": null,
+          "gist": null,
+          "kind": null,
+          "relation": "branch",
+          "interest": null,
+          "op": "reparent"
+        },
+        {
+          "ref": null,
+          "node": "5",
+          "target": "d",
+          "title": null,
+          "gist": null,
+          "kind": null,
+          "relation": "branch",
+          "interest": null,
+          "op": "reparent"
+        }
+      ]
+    }
+  }
+}
