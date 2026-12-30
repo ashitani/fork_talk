@@ -35,7 +35,7 @@ function upgrade(version: 4 | 5, setup: string, check: (db: Db) => void) {
     for (const t of ["nodes", "splits", "gaps"]) for (const c of ["label", "body"]) old.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     old.exec("ALTER TABLE chapters ADD COLUMN badge TEXT NOT NULL DEFAULT ''; DROP TABLE old_texts");
     if (version === 4) for (const c of ["ox", "oy", "lox", "loy", "hox", "hoy"]) old.exec(`ALTER TABLE nodes ADD COLUMN ${c} REAL NOT NULL DEFAULT 0`);
-    old.exec(`INSERT INTO maps (id, title) VALUES (1, 'm'); ${setup}; PRAGMA user_version = ${version}`);
+    old.exec(`INSERT INTO maps (id, title) VALUES (1, 'm'); DROP TABLE board_threads; DROP TABLE board_posts; ${setup}; PRAGMA user_version = ${version}`);
     old.close();
     const db = openDb(path);
     check(db);

@@ -132,6 +132,11 @@ const MIGRATIONS = [
   DELETE FROM changes WHERE before = after;
   DELETE FROM ops WHERE id NOT IN (SELECT op_id FROM changes);
   `,
+  // 外の掲示板に書き込んだ発言の控え（server/board.ts）。元に戻すの対象にはしない
+  `
+  CREATE TABLE board_threads (map_id INTEGER PRIMARY KEY, url TEXT NOT NULL, thread INTEGER NOT NULL);
+  CREATE TABLE board_posts (message_id INTEGER PRIMARY KEY);
+  `,
 ];
 
 export function openDb(path: string): Db {

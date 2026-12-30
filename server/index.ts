@@ -1,10 +1,12 @@
 import { serve } from "@hono/node-server";
 import { serveStatic } from "@hono/node-server/serve-static";
+import { dirname, join } from "node:path";
 import { Hono, type Context } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { Command, type Snapshot } from "../src/commands.ts";
 import { branch, chat, chatState, decideRules, findGaps, stopChat, summarize, type Target } from "./ai.ts";
+import { startBoard } from "./board.ts";
 import { ensureMap, getGraph, listMaps, openDb } from "./db.ts";
 import { announce, guard, LAN } from "./access.ts";
 import { exportMap, importMap } from "./transfer.ts";
@@ -12,8 +14,10 @@ import { execute, UserError } from "./execute.ts";
 import { historyLabels, travel } from "./history.ts";
 import { readRules, writeRules } from "./rules.ts";
 
-const db = openDb(process.env.FORK_TALK_DB ?? "data/fork-talk.db");
+const dbFile = process.env.FORK_TALK_DB ?? "data/fork-talk.db";
+const db = openDb(dbFile);
 ensureMap(db);
+if (dbFile !== ":memory:") startBoard(db, join(dirname(dbFile), "board.json"));
 
 /** 指定のマップがもう無ければ先頭のマップを返す */
 const snapshot = (mapId: number | null, nodeId: number | null = null): Snapshot => {

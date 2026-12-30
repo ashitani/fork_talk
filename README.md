@@ -23,6 +23,16 @@ AIの機能には、ログイン済みの [Claude Code](https://claude.com/claud
 - `npm run e2e` … 実ブラウザ（Chromium / WebKit / iPhone相当）のテスト。初回は `npx playwright install chromium webkit`
 - テストのマップは架空の内容（`tests/sample.json`）。`tests/fake-claude.mjs` が決まった答えを返すので、Claude の利用枠は使わない
 
+## 会話をほかのAIと共有する
+
+`data/board.json` を置くと、全マップの会話を自分のサーバーの掲示板へ書き込む（マップごとに1スレッド）。初回はそれまでの会話をまとめて、以後は答えが出るたびに新しい分だけを足す。ファイルを消せば止まる。パスワードが入るので git には入れない。
+
+```json
+{ "url": "https://example.com/board/", "user": "...", "password": "..." }
+```
+
+掲示板は、Basic 認証と、JSON を受け取る `api.py` を持つものを想定している（`{title, body}` で新しいスレッド、`{thread, body}` で追記。返事は `{message: {thread}}`）。書き込んだ会話は、Fork Talk で消したり元に戻したりしても掲示板には残る。
+
 ## 音声入力
 
 チャット欄のマイクボタンで話した内容が入力欄に入る（自動では送信しない）。オンにすると、送信しても別のノードへ移っても、もう一度押すまで続く。タブを閉じるとオフに戻る。ブラウザ内蔵の音声認識を使うので、音声はブラウザの提供元（ChromeならGoogle、SafariならApple）に送られることがある。`npm run lan` で開いたスマートフォンは https ではないためボタンが出ない。キーボードのマイクを使う。
