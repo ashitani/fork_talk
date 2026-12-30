@@ -37,7 +37,7 @@ if (args[args.indexOf("--output-format") + 1] === "stream-json") {
   await wait(700);
   const node = prompt.match(/<selected_node>\n#(\d+)/)?.[1];
   const structured_output = node
-    ? { reply: "3つに分けました。", rules: [], operations: IDEAS.map(([title, gist]) => ({ op: "addNode", ref: null, node: null, target: node, title, gist, kind: "claim", relation: "branch" })) }
+    ? { reply: "3つに分けました。", rules: [], operations: IDEAS.map(([title, gist]) => ({ op: "addNode", ref: null, node: null, target: node, title, gist, kind: "claim", relation: "branch", interest: null })) }
     : { gaps: [
       { from: 5, to: 8, title: "棚主が得るもの", gist: "自分の棚を持つと、店が「自分の店」になり、人を連れてきたくなる。", reason: "町の人に棚を任せる話から、10人集める話へ飛んでいます。引き受ける側にどんな良いことがあるのかが抜けています。" },
       { from: 7, to: 9, title: "席にはお金を払える", gist: "本の値段は変えられないが、居心地のよい席には値段を付けられる。", reason: "利益が薄いことから、時間を売る話へ飛んでいます。なぜ時間なら売れるのかが抜けています。" },
