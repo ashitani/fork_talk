@@ -32,14 +32,19 @@ export interface Gap { id: number; fromId: number; toId: number; title: string; 
 export interface Graph { map: MapInfo; nodes: GraphNode[]; edges: GraphEdge[]; chapters: Chapter[]; gaps: Gap[] }
 
 export interface Message { id: number; role: "user" | "assistant"; text: string }
-export interface SplitProposal { id: number; title: string; gist: string }
+/** 話を広げてほしいときに送る言葉。ボタンも誘いも同じものを使う */
+export const WIDEN = "広げて";
+
+/** 返事の下に添える、次の一手の誘い。split は並んだ選択肢をノードに分ける、widen は煮詰まった話を広げる */
+export type Suggestion = { kind: "split"; items: string[] } | { kind: "widen" };
 /** マップ作りのルールの案。replaces は書き直す元のルールで、null なら新しく足す */
 export interface RuleDraft { replaces: string | null; text: string }
 export interface ChatState {
   messages: Message[];
   /** 返答を作っている途中なら、そこまでの文章 */
   partial: string | null;
-  proposal: SplitProposal | null;
+  /** 最後の返事に添えた誘い。次に何か話すと消える */
+  suggestion: Suggestion | null;
   /** 確認を待っているルールの案。なければ空 */
   ruleDrafts: RuleDraft[];
 }

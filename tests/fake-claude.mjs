@@ -17,7 +17,7 @@ if (last.includes("失敗して")) {
   process.exit(1);
 }
 if (arg("--output-format") === "stream-json") {
-  const reply = /まとめて|壊れた|消して|ルールに足して|案を直して/.test(last) ? "<edit-map/>" : `「${last}」への返事です。`;
+  const reply = /まとめて|壊れた|消して|ルールに足して|案を直して|ノードに分けて/.test(last) ? "<edit-map/>" : `「${last}」への返事です。${last.includes("案が三つ") ? '\n<suggest split="甲の案｜乙の案｜丙の案"/>' : last.includes("うーん") ? "\n<suggest widen/>" : ""}`;
   if (last.includes("ゆっくり")) for (let i = 0; i < 100; i++) { delta("あ"); await wait(100); }
   for (const c of reply.match(/.{1,4}/gsu)) { delta(c); await wait(10); }
   out({ type: "result", is_error: false, result: reply });
@@ -30,13 +30,16 @@ function json() {
     const under = [...(prompt.split("<under>")[1] ?? "").matchAll(/^#(\d+) /gm)].map((m) => m[1]);
     return { title: system.includes("見出し title も") ? "付け直した見出し" : null, gist: `まとめ：会話${said.length}件、枝${under.join("・") || "なし"}` };
   }
-  if (system.includes("切り分けるべきか")) return { split: true, ...words, title: "育った論点", kind: "topic", summary: "まとめです。" };
   if (system.includes("続きのノードを作ります")) {
     return { nodes: [{ after: -1, relation: "branch", ...words, title: "AIの論点", kind: "claim" }, { after: 0, relation: "flow", ...words, title: "AIの問い", kind: "question" }] };
   }
   if (system.includes("橋渡しのノードを提案")) {
     const gap = { ...words, reason: "理由が抜けている。" };
     return { gaps: [{ from: 10, to: 11, ...gap, title: "橋渡し甲" }, { from: 6, to: 7, ...gap, title: "橋渡し乙" }, { from: 1, to: 11, ...gap, title: "存在しない線" }] };
+  }
+  if (last.includes("ノードに分けて")) {
+    const node = prompt.match(/<selected_node>\n#(\d+)/)[1];
+    return { reply: "分けました。", operations: [...last.matchAll(/「(.+?)」/g)].map((m) => op({ op: "addNode", target: node, title: m[1], kind: "claim", relation: "branch" })) };
   }
   if (last.includes("ルールに足して") || last.includes("案を直して")) {
     const first = system.split("<map_rules>\n")[1]?.split("\n")[0] ?? null;

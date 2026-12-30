@@ -22,20 +22,29 @@ beforeEach(() => { db = openDb(":memory:"); seed(db); });
 const graph = () => getGraph(db, 1)!;
 const say = async (nodeId: number, text: string | null) => { let got = ""; await ai.chat(db, { nodeId }, text, (d) => { got += d; }); return got; };
 
-it("会話を保存し、3回目の発言で切り分けを提案し、承認すると子ノードができる", async () => {
-  for (const t of ["一", "二"]) { await say(6, t); await ai.considerSplit(db, 6); }
-  expect(ai.chatState(db, { nodeId: 6 }).proposal).toBeNull();
-  expect(await say(6, "三")).toBe("「三」への返事です。");
-  await ai.considerSplit(db, 6);
-  const state = ai.chatState(db, { nodeId: 6 });
-  expect(state.messages.map((m) => m.role)).toEqual(["user", "assistant", "user", "assistant", "user", "assistant"]);
-  const r = execute(db, { type: "approveSplit", id: state.proposal!.id });
-  const child = graph().nodes.find((n) => n.id === r.nodeId)!;
-  expect([child.title, child.origin]).toEqual(["育った論点", "ai"]);
-  expect(ai.chatState(db, { nodeId: 6 }).messages.at(-1)!.text).toContain("まとめです。");
+it("会話を保存する。誘いは返事に混ぜず、続けては出さず、次に話すと消える", async () => {
+  const state = () => ai.chatState(db, { nodeId: 6 });
+  expect(await say(6, "案が三つ")).toBe("「案が三つ」への返事です。\n"); // 印は流さない
+  expect(state().suggestion).toBeNull(); // 話し始めたばかりなら誘わない
+  await say(6, "案が三つ");
+  expect(state().messages.at(-1)!.text).toBe("「案が三つ」への返事です。");
+  expect(state().suggestion).toEqual({ kind: "split", items: ["甲の案", "乙の案", "丙の案"] });
+  for (const t of ["うーん", "案が三つ", "うーん"]) { await say(6, t); expect(state().suggestion).toBeNull(); }
+  await say(6, "うーん");
+  expect(state().suggestion).toEqual({ kind: "widen" });
+  expect(state().messages).toHaveLength(12);
+  // 1つだけの切り出しは誘わない。壊れた印は捨てる
+  expect(ai.takeSuggestion('返事\n<suggest split="一つだけ"/>')).toEqual({ text: "返事", suggestion: null });
+  expect(ai.takeSuggestion("a < b の話")).toEqual({ text: "a < b の話", suggestion: null });
+});
+
+it("選択肢をまとめてノードに分け、1回で戻せる", async () => {
+  await say(6, "いま出てきた「甲の案」「乙の案」「丙の案」を、それぞれノードに分けて");
+  const made = graph().nodes.filter((n) => n.origin === "ai");
+  expect(made.map((n) => n.title)).toEqual(["甲の案", "乙の案", "丙の案"]);
+  expect(graph().edges.filter((e) => e.fromId === 6 && made.some((n) => n.id === e.toId))).toHaveLength(3);
   travel(db, "undo");
-  expect(ai.chatState(db, { nodeId: 6 }).messages).toHaveLength(6);
-  expect(ai.chatState(db, { nodeId: 6 }).proposal).not.toBeNull();
+  expect(graph().nodes).toHaveLength(17);
 });
 
 it("ノードのチャットからも地図を変えられ、1回で戻せる", async () => {

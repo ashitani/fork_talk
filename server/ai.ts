@@ -1,7 +1,7 @@
 import { chapterMembers } from "../src/layout/structure.ts";
 import { z } from "zod";
 import { Command } from "../src/commands.ts";
-import type { ChatState, Graph, Message, RuleDraft, SplitProposal } from "../src/types.ts";
+import { WIDEN, type ChatState, type Graph, type Message, type RuleDraft, type Suggestion } from "../src/types.ts";
 import { askJson, askText } from "./claude.ts";
 import { getGraph, type Db } from "./db.ts";
 import { insertDraft, locate, quote, run, subtree, UserError, type Result } from "./execute.ts";
@@ -11,13 +11,17 @@ import { applyDrafts, readRules, tidyDrafts } from "./rules.ts";
 
 const Kind = z.enum(["topic", "claim", "question", "decision"]);
 const Relation = z.enum(["flow", "branch"]);
-/** 切り分けを検討する間隔（本人の発言数）。毎回だと利用枠を使いすぎる */
-const SPLIT_EVERY = 3;
+/** 一度誘ったら、本人がこの回数話すまでは誘わない */
+const SUGGEST_REST = 4;
+/** 誘うのに最低限いる、本人の発言の回数 */
+const SUGGEST_FROM = { split: 2, widen: 4 };
 
 export type Target = { nodeId: number } | { mapId: number };
 const keyOf = (t: Target) => ("nodeId" in t ? `node${t.nodeId}` : `map${t.mapId}`);
 /** 確認を待っているルールの案。チャットごとに最新の1回分だけを持ち、サーバーを止めると消える */
 const drafts = new Map<string, RuleDraft[]>();
+/** チャットごとの、最後に出した誘い。said はそのときの本人の発言の回数 */
+const suggested = new Map<string, { suggestion: Suggestion; messageId: number; said: number }>();
 const active = new Map<string, { partial: string; stop: AbortController }>();
 
 const graphOf = (db: Db, mapId: number): Graph => {
@@ -38,10 +42,12 @@ function say(db: Db, t: Target, role: Message["role"], text: string) {
 
 export function chatState(db: Db, t: Target): ChatState {
   mapIdOf(db, t);
-  const proposal = "nodeId" in t
-    ? db.prepare("SELECT id, title, gist FROM splits WHERE node_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").get(t.nodeId) as SplitProposal | undefined
-    : undefined;
-  return { messages: messagesOf(db, t), partial: active.get(keyOf(t))?.partial ?? null, proposal: proposal ?? null, ruleDrafts: drafts.get(keyOf(t)) ?? [] };
+  const messages = messagesOf(db, t);
+  const last = suggested.get(keyOf(t));
+  return {
+    messages, partial: active.get(keyOf(t))?.partial ?? null, ruleDrafts: drafts.get(keyOf(t)) ?? [],
+    suggestion: last && last.messageId === messages.at(-1)?.id ? last.suggestion : null,
+  };
 }
 
 /** ルールの案を採用するか見送る。採用したら会話にも残し、AIにも決まったことが伝わるようにする */
@@ -75,11 +81,18 @@ export async function chat(db: Db, t: Target, text: string | null, onText: (delt
     if ("nodeId" in t) {
       const { graph } = locate(db, t.nodeId);
       const prompt = `${P.nodeContext(graph, t.nodeId)}\n\n${P.ruleDrafts(drafts.get(key) ?? [])}<conversation>\n${P.transcript(messagesOf(db, t))}\n</conversation>\n\n最後の発言に答えてください。`;
-      const reply = await talkOrEdit(prompt, job.stop.signal, (d) => { job.partial += d; onText(d); })
-        ?? await editReply(db, graph.map.id, job.stop.signal, t.nodeId);
+      const said = messagesOf(db, t).filter((m) => m.role === "user");
+      const before = suggested.get(key);
+      const resting = said.at(-1)!.text === WIDEN || (before !== undefined && said.length - before.said < SUGGEST_REST);
+      const kinds = resting ? [] : (["split", "widen"] as const).filter((k) => said.length >= SUGGEST_FROM[k]);
+      const system = P.NODE_CHAT + P.suggest(kinds, before?.suggestion.kind === "split" ? before.suggestion.items : []);
+      const talked = await talkOrEdit(system, prompt, job.stop.signal, (d) => { job.partial += d; onText(d); });
+      const { text: reply, suggestion } = talked === null
+        ? { text: await editReply(db, graph.map.id, job.stop.signal, t.nodeId), suggestion: null } : takeSuggestion(talked);
       // 頼まれてこのノード自体を消したときは、報告を全体チャットに残す
       const gone = !db.prepare("SELECT 1 FROM nodes WHERE id = ?").get(t.nodeId);
       say(db, gone ? { mapId: graph.map.id } : t, "assistant", reply);
+      if (suggestion && kinds.includes(suggestion.kind)) suggested.set(key, { suggestion, messageId: messagesOf(db, t).at(-1)!.id, said: said.length });
     } else {
       say(db, t, "assistant", await editReply(db, t.mapId, job.stop.signal));
     }
@@ -93,16 +106,17 @@ export async function chat(db: Db, t: Target, text: string | null, onText: (delt
 }
 
 /** ノードの会話に答える。地図の変更を頼まれたと分かったら、そこで打ち切って null を返す */
-async function talkOrEdit(prompt: string, signal: AbortSignal, onText: (delta: string) => void): Promise<string | null> {
+async function talkOrEdit(system: string, prompt: string, signal: AbortSignal, onText: (delta: string) => void): Promise<string | null> {
   const cut = new AbortController();
   let head: string | null = ""; // 印かどうかが決まるまで見せない書き出し。決まったら null
+  const show = withoutMark(onText);
   try {
-    const reply = await askText({ system: P.NODE_CHAT, prompt, effort: "medium", signal: AbortSignal.any([signal, cut.signal]) }, (d) => {
-      if (head === null) return onText(d);
+    const reply = await askText({ system, prompt, effort: "medium", signal: AbortSignal.any([signal, cut.signal]) }, (d) => {
+      if (head === null) return show(d);
       head += d;
       const start = head.trimStart();
       if (start.startsWith(P.EDIT)) cut.abort();
-      else if (!P.EDIT.startsWith(start)) { onText(head); head = null; }
+      else if (!P.EDIT.startsWith(start)) { show(head); head = null; }
     });
     return reply.includes(P.EDIT) ? null : reply;
   } catch (e) {
@@ -111,22 +125,32 @@ async function talkOrEdit(prompt: string, signal: AbortSignal, onText: (delta: s
   }
 }
 
-/** 話が育っていれば、子ノードへの切り分けを提案する */
-export async function considerSplit(db: Db, nodeId: number): Promise<void> {
-  const last = (db.prepare("SELECT max(after_message) AS id FROM splits WHERE node_id = ?").get(nodeId) as { id: number | null }).id ?? 0;
-  if (db.prepare("SELECT 1 FROM splits WHERE node_id = ? AND status = 'pending'").get(nodeId)) return;
-  const messages = messagesOf(db, { nodeId });
-  const since = messages.filter((m) => m.role === "user" && m.id > last).length;
-  if (since < SPLIT_EVERY || since % SPLIT_EVERY !== 0) return;
-  const { graph } = locate(db, nodeId);
-  const r = await askJson({
-    system: P.withRules(P.SPLIT, readRules()), effort: "low",
-    prompt: `${P.nodeContext(graph, nodeId)}\n\n<conversation>\n${P.transcript(messages)}\n</conversation>`,
-  }, z.object({ split: z.boolean(), title: z.string(), gist: z.string(), kind: Kind, summary: z.string() }));
-  if (!r.split || !r.title.trim()) return;
-  locate(db, nodeId); // 待つ間に消されていないか
-  db.prepare("INSERT INTO splits (node_id, title, gist, kind, summary, after_message) VALUES (?, ?, ?, ?, ?, ?)")
-    .run(nodeId, r.title, r.gist, r.kind, r.summary, messages.at(-1)!.id);
+/** 返事の最後に付いた誘いの印を外して読み取る */
+export function takeSuggestion(reply: string): { text: string; suggestion: Suggestion | null } {
+  const at = reply.indexOf(P.SUGGEST_MARK);
+  if (at < 0) return { text: reply, suggestion: null };
+  const mark = reply.slice(at);
+  const items = [...new Set((/split="([^"]*)"/.exec(mark)?.[1] ?? "").split(/[｜|]/).map((x) => x.trim()).filter(Boolean))].slice(0, 5);
+  // 1つだけの切り出しは誘わない
+  const suggestion: Suggestion | null = items.length > 1 ? { kind: "split", items } : /^<suggest\s+widen/.test(mark) ? { kind: "widen" } : null;
+  return { text: reply.slice(0, at).trim() || "（返事を作れませんでした。もう一度話しかけてください）", suggestion };
+}
+
+/** 誘いの印が始まったら、そこから先は流さない。印の書き出しかもしれない末尾は、決まるまで待つ */
+function withoutMark(onText: (delta: string) => void) {
+  let held = "";
+  let over = false;
+  return (d: string) => {
+    if (over) return;
+    held += d;
+    const at = held.indexOf(P.SUGGEST_MARK);
+    over = at >= 0;
+    let keep = 0;
+    if (!over) for (let n = Math.min(held.length, P.SUGGEST_MARK.length - 1); n > 0 && !keep; n--) if (P.SUGGEST_MARK.startsWith(held.slice(-n))) keep = n;
+    const out = held.slice(0, over ? at : held.length - keep);
+    held = held.slice(out.length);
+    if (out) onText(out);
+  };
 }
 
 /** 会話と、枝分かれした先の内容から、要旨を書き直す（元に戻せる）。title が true なら見出しも */

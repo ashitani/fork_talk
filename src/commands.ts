@@ -22,8 +22,6 @@ export const Command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("splitMap"), nodeId: id, title: mapTitle }),
   z.object({ type: z.literal("moveSubtree"), nodeId: id, mapId: id }),
   z.object({ type: z.literal("reparent"), id, parentId: id.nullable(), relation: z.enum(["flow", "branch"]) }),
-  z.object({ type: z.literal("approveSplit"), id }),
-  z.object({ type: z.literal("dismissSplit"), id }),
   z.object({ type: z.literal("approveGap"), id }),
   z.object({ type: z.literal("dismissGap"), id }),
 ]);

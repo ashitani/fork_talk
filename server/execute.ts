@@ -166,23 +166,6 @@ export function run(db: Db, cmd: Command): Result {
       } else if (old) db.prepare("DELETE FROM edges WHERE id = ?").run(old.id);
       return { label: `${quote(node.title)}をつなぎ替え`, mapId: graph.map.id, nodeId: null };
     }
-    case "approveSplit": {
-      const p = db.prepare("SELECT * FROM splits WHERE id = ? AND status = 'pending'").get(cmd.id) as (Draft & { node_id: number; summary: string }) | undefined;
-      if (!p) throw new UserError("この提案はもう処理されています");
-      const { graph } = locate(db, p.node_id);
-      const nodeId = insertDraft(db, graph.map.id, p, "ai");
-      db.prepare("INSERT INTO edges (from_id, to_id, kind) VALUES (?, ?, 'branch')").run(p.node_id, nodeId);
-      db.prepare("INSERT INTO messages (map_id, node_id, role, text) VALUES (?, ?, 'assistant', ?)")
-        .run(graph.map.id, p.node_id, `「${p.title}」を子ノードに切り分けました。\nここまでのまとめ：${p.summary}`);
-      db.prepare("UPDATE splits SET status = 'accepted' WHERE id = ?").run(cmd.id);
-      return { label: `${quote(p.title)}を切り分け`, mapId: graph.map.id, nodeId };
-    }
-    case "dismissSplit": {
-      const p = db.prepare("SELECT node_id FROM splits WHERE id = ? AND status = 'pending'").get(cmd.id) as { node_id: number } | undefined;
-      if (!p) throw new UserError("この提案はもう処理されています");
-      db.prepare("UPDATE splits SET status = 'dismissed' WHERE id = ?").run(cmd.id);
-      return { label: "切り分け提案を見送り", mapId: locate(db, p.node_id).graph.map.id, nodeId: null };
-    }
     case "approveGap": {
       const g = pendingGap(db, cmd.id);
       const edge = db.prepare("SELECT id, label FROM edges WHERE from_id = ? AND to_id = ? AND kind <> 'merge'").get(g.from_id, g.to_id) as { id: number; label: string } | undefined;

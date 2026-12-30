@@ -4,7 +4,7 @@ import { Hono, type Context } from "hono";
 import { stream } from "hono/streaming";
 import { z } from "zod";
 import { Command, type Snapshot } from "../src/commands.ts";
-import { branch, chat, chatState, considerSplit, decideRules, findGaps, stopChat, summarize, type Target } from "./ai.ts";
+import { branch, chat, chatState, decideRules, findGaps, stopChat, summarize, type Target } from "./ai.ts";
 import { ensureMap, getGraph, listMaps, openDb } from "./db.ts";
 import { announce, guard, LAN } from "./access.ts";
 import { exportMap, importMap } from "./transfer.ts";
@@ -65,8 +65,6 @@ app.post("/api/chat", async (c) => {
     try {
       await chat(db, target, req.text, (delta) => send({ delta }));
       send({ done: true });
-      if ("nodeId" in target) await considerSplit(db, target.nodeId).catch((e: Error) => console.error("切り分けの検討に失敗:", e.message));
-      send({ settled: true });
     } catch (e) {
       if (!(e instanceof UserError)) console.error(e);
       send({ error: e instanceof UserError ? e.message : "サーバーでエラーが起きました" });

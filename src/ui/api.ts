@@ -30,7 +30,7 @@ export const api = {
   chat: (t: Target) => request<ChatState>("nodeId" in t ? `/api/chat?node=${t.nodeId}` : `/api/chat?map=${t.mapId}`),
   stop: (t: Target) => request<object>("/api/chat/stop", t),
   /** 返答を受け取りながら on を呼ぶ */
-  async say(target: Target, text: string | null, on: (e: { delta?: string; done?: true; settled?: true }) => void) {
+  async say(target: Target, text: string | null, on: (e: { delta?: string; done?: true }) => void) {
     const reader = (await send("/api/chat", { target, text })).body!.pipeThrough(new TextDecoderStream()).getReader();
     let rest = "";
     for (;;) {
@@ -39,7 +39,7 @@ export const api = {
       const lines = (rest + value).split("\n");
       rest = lines.pop()!;
       for (const line of lines) {
-        const e = JSON.parse(line) as { delta?: string; done?: true; settled?: true; error?: string };
+        const e = JSON.parse(line) as { delta?: string; done?: true; error?: string };
         if (e.error) throw new Error(e.error);
         on(e);
       }

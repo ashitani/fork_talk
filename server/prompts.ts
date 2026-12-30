@@ -1,5 +1,5 @@
 import { buildStructure, type Structure } from "../src/layout/structure.ts";
-import type { Graph, GraphNode, Message, RuleDraft } from "../src/types.ts";
+import type { Graph, GraphNode, Message, RuleDraft, Suggestion } from "../src/types.ts";
 
 const KIND = { topic: "話題", claim: "主張", question: "問い", decision: "結論" };
 const ORIGIN = { original: "", bridge: "・AIの補完", ai: "・AIの分岐", manual: "" };
@@ -48,13 +48,21 @@ export const summary = (title: boolean) => `${COMMON}
 - 材料にないことを足さない。
 ${title ? `- 見出し title も、いまの中身に合わせて付け直します。${TITLE}` : "- 見出しは変えないので、要旨だけを答えます。"}`;
 
-export const SPLIT = `${COMMON}
-ノード内の会話を読み、別の子ノードへ切り分けるべきかを判断します。
-- 会話が元のノードの話題から離れ、独立して掘り下げる価値のある論点に育っているときだけ split を true にします。同じ話題の深掘りなら false です。
-- true のとき：title と gist は子ノードの見出しと要旨。会話を読んでいない人にも分かるように書く。summary は親ノードに残す、ここまでの結論1〜2文。
-- ${TITLE}
-- ${GIST}
-- false のとき、ほかの項目は空文字、kind は claim にします。`;
+/** 誘いの印。返事の最後に付き、画面には文章としては出さない */
+export const SUGGEST_MARK = "<suggest";
+
+/** 誘ってよいときだけ NODE_CHAT に足す。kinds は、いま誘ってよい種類 */
+export const suggest = (kinds: Suggestion["kind"][], before: string[]) => kinds.length ? `
+
+返事を書き終えたあと、次の一手の誘いを1つだけ添えられます。話に割り込むものなので、ほとんどの返事には付けません。迷ったら付けない。
+${kinds.includes("split") ? `- 選択肢を分ける：最後の行に <suggest split="見出し1｜見出し2｜見出し3"/> と書く。
+  - 付けるのは、この会話に、互いに並び立つ具体案・場合分け・方向が3つ以上出そろい、本人もそれらを受け止めて話しているときだけ。
+  - 1つだけを切り出す誘いはしない。出てきた選択肢を、全部まとめて並べます（最大5つ）。見出しは18字以内で、表現をそろえる。
+  - 本人がそのうちの1つを掘り下げている最中、選択肢がまだ出ている途中、すでに地図のノードになっているものには付けない。あなたが今の返事で初めて挙げただけの案は、まだ数えない。
+${before.length ? `  - 前に誘って選ばれなかったもの：${before.join("｜")}。同じ顔ぶれでは誘わない。\n` : ""}` : ""}${kinds.includes("widen") ? `- 話を広げる：最後の行に <suggest widen/> と書く。
+  - 付けるのは、話が煮詰まったときだけ。同じ論点を行き来している、本人の発言が短い相づちばかりになった、「うーん」「わからない」「もう出ないな」のように止まっている、など。
+  - 新しい材料や意見が出ているあいだは付けない。
+` : ""}- 誘いの言葉は返事の本文には書かない。ボタンとして画面に出ます。` : "";
 
 export const BRANCH = `${COMMON}
 選ばれたノードから、指示に沿って続きのノードを作ります。

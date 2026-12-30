@@ -1,18 +1,17 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import type { ChatState, SplitProposal } from "../types.ts";
+import { WIDEN, type ChatState } from "../types.ts";
 import { api, type Target } from "./api.ts";
 import { keepDraft, readDraft } from "./drafts.ts";
 import { useComposerHeight } from "./useComposerHeight.ts";
 import { useDictation } from "./useDictation.ts";
 
 /** target ごとに key を変えて使う */
-export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, onProposal }: {
+export function Chat({ target, empty, placeholder, chips = [], pinned, onDone }: {
   target: Target; empty: string; placeholder: string; chips?: string[];
   /** 会話を送っても、いつも上に見せておくもの */
   pinned?: ReactNode;
   /** 返答が保存された */
   onDone: () => void;
-  onProposal?: (p: SplitProposal, accept: boolean) => Promise<boolean>;
 }) {
   const [state, setState] = useState<ChatState | null>(null);
   const [sending, setSending] = useState(false);
@@ -52,7 +51,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
   useLayoutEffect(() => {
     const el = scroll.current;
     if (el && (waiting || last)) el.scrollTop = el.scrollHeight;
-  }, [last?.id, state?.partial, waiting, state?.proposal?.id, state?.ruleDrafts]);
+  }, [last?.id, state?.partial, waiting, state?.suggestion, state?.ruleDrafts]);
 
   const say = async (text: string | null) => {
     if (waiting) return;
@@ -67,7 +66,6 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
       await api.say(target, text, (e) => {
         if (e.delta && alive.current) setState((s) => s && { ...s, partial: (s.partial ?? "") + e.delta });
         if (e.done) { if (alive.current) setSending(false); void load().catch(() => {}); done.current(); }
-        if (e.settled) void load().catch(() => {});
       });
     } catch (e) {
       if (!alive.current) return;
@@ -77,7 +75,7 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
       if (alive.current) setSending(false);
     }
   };
-  const decide = async (p: SplitProposal, accept: boolean) => { if (await onProposal?.(p, accept)) await load(); };
+  const suggestion = state?.suggestion;
   const decideRules = (accept: boolean) => api.decideRules(target, accept)
     .then((next) => { if (alive.current) setState(next); }, (e: Error) => { if (alive.current) setError(e.message); });
   const chipButtons = chips.map((c) => <button key={c} type="button" disabled={waiting} onClick={() => void say(c)}>{c}</button>);
@@ -91,16 +89,12 @@ export function Chat({ target, empty, placeholder, chips = [], pinned, onDone, o
           {state && !state.messages.length && !waiting && <p className="hint">{empty}</p>}
           {state?.messages.map((m) => <p key={m.id} className={`msg ${m.role}`}>{m.text}</p>)}
           {waiting && <p className="msg assistant">{state?.partial || <span className="dots">考えています</span>}</p>}
-          {state?.proposal && !waiting && onProposal && (
-            <section className="proposal" aria-label="切り分けの提案">
-              <small>話が育ったので、子ノードに切り分けませんか？</small>
-              <b>{state.proposal.title}</b>
-              <p>{state.proposal.gist}</p>
-              <div className="row">
-                <button className="primary" onClick={() => void decide(state.proposal!, true)}>切り分ける</button>
-                <button onClick={() => void decide(state.proposal!, false)}>このまま続ける</button>
-              </div>
-            </section>
+          {suggestion && !waiting && (
+            <p className="suggestion">
+              {suggestion.kind === "split"
+                ? <>いくつか選択肢が出てきました。<button title={suggestion.items.join("\n")} onClick={() => void say(`いま出てきた${suggestion.items.map((x) => `「${x}」`).join("")}を、それぞれノードに分けて`)}>ノードに分ける</button><small>{suggestion.items.join("／")}</small></>
+                : <>別の方向の話も持ってこられます。<button onClick={() => void say(WIDEN)}>話を広げる</button></>}
+            </p>
           )}
           {state && state.ruleDrafts.length > 0 && !waiting && (
             <section className="proposal" aria-label="ルールの案">

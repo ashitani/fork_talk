@@ -14,26 +14,32 @@ test.beforeEach(async ({ page }) => {
   await press(page, "すべて");
 });
 
-test("ノードで会話し、育った話を子ノードへ切り分ける", async ({ page }, info) => {
+test("ノードで会話し、出そろった選択肢をまとめてノードに分ける", async ({ page }, info) => {
+  const split = page.getByRole("button", { name: "ノードに分ける" });
   await card(page, "置き場所の候補を試す").click();
-  for (const t of ["一つ目", "二つ目", "三つ目"]) {
+  for (const t of ["一つ目", "二つ目", "案が三つ"]) {
+    await expect(split).toHaveCount(0);
     await send(page, t);
     await expect(page.getByText(`「${t}」への返事です。`)).toBeVisible();
     await expect(page.getByRole("button", { name: "送信" })).toBeVisible();
   }
-  await expect(page.getByText("育った論点")).toBeVisible();
+  await expect(split).toBeInViewport({ ratio: 1 });
+  await expect(page.locator(".msg", { hasText: "suggest" })).toHaveCount(0);
   await idle(page);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-会話.png` });
-  await page.getByRole("button", { name: "切り分ける" }).click();
-  await expect(page.getByTestId("count")).toHaveText("ノード 18/18");
+  await split.click();
+  await expect(page.getByTestId("count")).toContainText("/20");
+  await expect(split).toHaveCount(0);
+  await press(page, "すべて");
   // 会話の量は吹き出しで出し、ありふれたタグは出さない
-  await expect(card(page, "置き場所の候補を試す").locator(".talks")).toHaveText("3");
-  await expect(card(page, "育った論点").locator(".talks, .tag")).toHaveCount(0);
+  await expect(card(page, "置き場所の候補を試す").locator(".talks")).toHaveText("4");
+  await expect(card(page, "乙の案").locator(".talks, .tag")).toHaveCount(0);
   await expect(page.locator(".world .tag")).toHaveCount(0);
   await idle(page);
   expect(await problems(page)).toEqual([]);
   await page.screenshot({ path: `test-results/shots/${info.project.name}-吹き出し.png` });
   await page.getByRole("button", { name: "元に戻す" }).click();
+  await expect(page.getByTestId("count")).toContainText("/17");
 });
 
 test("日本語の変換を確定する Enter では送らない。Shift+Enter は改行", async ({ page }) => {
