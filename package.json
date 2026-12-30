@@ -11,7 +11,8 @@
     "lan": "vite build && FORK_TALK_LAN=1 PORT=${PORT:-5180} NODE_ENV=production tsx server/index.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "e2e": "vite build && playwright test"
+    "e2e": "vite build && playwright test",
+    "shots": "vite build && tsx docs/demo/shoot.ts"
   },
   "dependencies": {
     "@hono/node-server": "^2.2.0",

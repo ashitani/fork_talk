@@ -159,7 +159,7 @@ export function App() {
   return (
     <div className="app">
       <header>
-        <h1>Fork Talk</h1>
+        <h1><img src="/icon.svg" width="26" height="26" alt="" />Fork Talk</h1>
         <div className="maps">
           <select aria-label="マップ" value={graph.map.id} onChange={(e) => { setSelected(null); void apply(api.load(Number(e.target.value))); }}>
             {maps.map((m) => <option key={m.id} value={m.id}>{m.title}（{m.nodeCount}）</option>)}
@@ -197,7 +197,7 @@ export function App() {
       <main>
         {graph.nodes.length
           ? <MapView key={graph.map.id} ref={map} graph={shown} direction={direction} selected={selected} linking={linking} onVisible={setVisible} onSelect={pick} />
-          : <div className="empty"><p>このマップにはまだノードがありません。</p><button className="primary" onClick={() => setAsk({ type: "add", parentId: null, relation: "branch" })}>最初のノードを追加</button></div>}
+          : <div className="empty"><img src="/icon.svg" width="88" height="88" alt="" /><p>このマップにはまだノードがありません。</p><button className="primary" onClick={() => setAsk({ type: "add", parentId: null, relation: "branch" })}>最初のノードを追加</button></div>}
         <Panel {...{ graph, maps, selected, busy, run, develop }} open={sheet} ask={setAsk} link={() => { setLinking(true); setSheet(false); }}
           onClose={() => setSheet(false)} onSelect={select}
           summarize={(id, title) => void work("要旨をまとめています", () => api.summarize(id, title))}

@@ -1,0 +1,37 @@
+{
+  "format": "fork-talk",
+  "version": 1,
+  "title": "小さな本屋をひらく",
+  "nodes": [
+    { "id": 1, "title": "小さな本屋をひらく", "gist": "駅から少し離れた町で、長く続けられる本屋を考える。", "kind": "topic", "level": 1, "origin": "original" },
+    { "id": 2, "title": "どんな店にしたいか", "gist": "品ぞろえの多さではなく、通いたくなる理由で勝負する。", "kind": "topic", "level": 2, "origin": "original" },
+    { "id": 3, "title": "人が来るきっかけ", "gist": "いい本を並べるだけでは、買うと決めた人しか来ない。", "kind": "question", "level": 2, "origin": "original" },
+    { "id": 4, "title": "続けられるお金", "gist": "一人で回せる大きさのまま、毎月の支払いをまかなう。", "kind": "topic", "level": 2, "origin": "original" },
+    { "id": 5, "title": "棚を町の人が選ぶ", "gist": "店主が選ぶのではなく、一棚ずつ町の人に任せる。", "kind": "claim", "level": 3, "origin": "original" },
+    { "id": 6, "title": "静かに長居できる", "gist": "買わない日でも、座って読める席を残しておく。", "kind": "claim", "level": 3, "origin": "original" },
+    { "id": 7, "title": "本だけでは利益が薄い", "gist": "一冊売れても、手元に残るのは二割ほどしかない。", "kind": "claim", "level": 3, "origin": "original" },
+    { "id": 8, "title": "棚主を10人集める", "gist": "最初の10人が決まったら、物件を探しはじめる。", "kind": "decision", "level": 3, "origin": "original" },
+    { "id": 9, "title": "本と過ごす時間を売る", "gist": "席と飲み物まで含めて、店で過ごす時間に値段を付ける。", "kind": "decision", "level": 3, "origin": "original" }
+  ],
+  "edges": [
+    { "fromId": 1, "toId": 2, "kind": "branch", "label": "" },
+    { "fromId": 1, "toId": 3, "kind": "branch", "label": "" },
+    { "fromId": 1, "toId": 4, "kind": "branch", "label": "" },
+    { "fromId": 2, "toId": 5, "kind": "branch", "label": "" },
+    { "fromId": 2, "toId": 6, "kind": "branch", "label": "" },
+    { "fromId": 5, "toId": 8, "kind": "flow", "label": "" },
+    { "fromId": 4, "toId": 7, "kind": "flow", "label": "" },
+    { "fromId": 7, "toId": 9, "kind": "flow", "label": "" },
+    { "fromId": 6, "toId": 9, "kind": "merge", "label": "合流" }
+  ],
+  "messages": [
+    { "nodeId": 5, "role": "user", "text": "店主の趣味だけだと、棚がすぐ似てきそう。" },
+    { "nodeId": 5, "role": "assistant", "text": "選ぶ人を増やすのが早そうです。一棚ずつ町の人に任せると、棚が人の紹介にもなります。" },
+    { "nodeId": 5, "role": "user", "text": "それがいい。まず10人くらいかな。" },
+    { "nodeId": 5, "role": "assistant", "text": "10人なら顔と棚が結びつきます。友人どうしで見に来る流れもできそうです。" },
+    { "nodeId": 7, "role": "user", "text": "本の利益って、実際どのくらい残るんだろう。" },
+    { "nodeId": 7, "role": "assistant", "text": "新刊なら二割ほどです。本の売上だけで家賃を払う計画は、小さな店ほど苦しくなります。" },
+    { "nodeId": 3, "role": "user", "text": "いい本を並べるだけで、人は来てくれるのかな。" },
+    { "nodeId": 3, "role": "assistant", "text": "並べるだけだと、来るのは「買うと決めた人」だけになりそうです。用がなくても寄れる理由がひとつあると、町の人の通り道になります。" }
+  ]
+}

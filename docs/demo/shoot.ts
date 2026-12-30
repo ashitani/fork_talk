@@ -1,0 +1,186 @@
+// README の動画と写真を撮り直す：npm run shots（ffmpeg が必要）
+import { execFileSync, spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { chromium, type Locator, type Page } from "@playwright/test";
+
+const SIZE = { width: 1280, height: 760 };
+const images = join(import.meta.dirname, "../images");
+const root = join(import.meta.dirname, "../..");
+const tmp = mkdtempSync(join(tmpdir(), "fork-talk-shots-"));
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** 撮影ごとに、見本が入ったばかりのサーバーを使う */
+async function withServer(port: number, work: (url: string) => Promise<void>) {
+  const url = `http://127.0.0.1:${port}/`;
+  const server = spawn(process.execPath, ["--import", "tsx", join(import.meta.dirname, "serve.ts"), mkdtempSync(join(tmp, "db-"))],
+    { cwd: root, env: { ...process.env, PORT: String(port) }, stdio: ["ignore", "ignore", "inherit"] });
+  const ended = new Promise<void>((r) => server.once("exit", () => r()));
+  try {
+    for (let i = 0; !(await fetch(`${url}api/state`).then((r) => r.ok, () => false)); i++) {
+      if (i > 60 || server.exitCode !== null) throw new Error("撮影用のサーバーを起動できません");
+      await wait(250);
+    }
+    await work(url);
+  } finally {
+    server.kill();
+    await ended;
+  }
+}
+
+const card = (page: Page, text: string) => page.locator(".world .card", { hasText: text });
+const button = (page: Page, name: string) => page.getByRole("button", { name, exact: true });
+const idle = async (page: Page) => {
+  await wait(150);
+  await page.locator('.map[data-idle="true"]').waitFor();
+};
+/** 「ノードに分ける」の返事は一度に届くので、文面で待つ */
+const edited = async (page: Page) => {
+  await page.getByText("実行した操作：").waitFor();
+  await idle(page);
+};
+const answered = async (page: Page) => {
+  await button(page, "停止").waitFor();
+  await button(page, "送信").waitFor();
+  await idle(page);
+};
+
+/** 画面には写らないマウスの代わりに、矢印を描く */
+const drawCursor = () => addEventListener("DOMContentLoaded", () => {
+  const el = document.createElement("div");
+  el.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 2v17l4.500-4 2.800 6.500 3-1.300-2.800-6.400H18Z" fill="#17262c" stroke="#fff" stroke-width="1.500"/></svg>';
+  el.style.cssText = "position:fixed;left:-50px;top:0;z-index:99;pointer-events:none;transition:scale .12s;transform-origin:4px 2px";
+  document.body.append(el);
+  addEventListener("mousemove", (e) => { el.style.left = `${e.clientX - 4}px`; el.style.top = `${e.clientY - 2}px`; }, true);
+  addEventListener("mousedown", () => { el.style.scale = "0.75"; }, true);
+  addEventListener("mouseup", () => { el.style.scale = "1"; }, true);
+});
+
+async function film(url: string) {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: SIZE, colorScheme: "light", locale: "ja-JP" });
+  await page.addInitScript(drawCursor);
+  await page.goto(url);
+  await idle(page);
+
+  let at = { x: 640, y: 700 };
+  const click = async (target: Locator) => {
+    const b = (await target.boundingBox())!;
+    const to = { x: b.x + b.width / 2, y: b.y + b.height / 2 };
+    for (let i = 1; i <= 24; i++) {
+      const k = (1 - Math.cos((Math.PI * i) / 24)) / 2;
+      await page.mouse.move(at.x + (to.x - at.x) * k, at.y + (to.y - at.y) * k);
+      await wait(16);
+    }
+    at = to;
+    await wait(180);
+    await page.mouse.down();
+    await wait(110);
+    await page.mouse.up();
+  };
+  await page.mouse.move(at.x, at.y);
+
+  const frames: { file: string; at: number }[] = [];
+  const cdp = await page.context().newCDPSession(page);
+  cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+    const file = join(tmp, `f${String(frames.length).padStart(5, "0")}.png`);
+    writeFileSync(file, Buffer.from(data, "base64"));
+    frames.push({ file, at: metadata.timestamp! });
+    void cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+  });
+  await cdp.send("Page.startScreencast", { format: "png" });
+
+  await wait(1200);
+  await click(card(page, "人が来るきっかけ"));
+  await idle(page);
+  await wait(900);
+  await click(page.getByLabel("メッセージ"));
+  await page.keyboard.type("用がなくても寄れる理由って、たとえば？", { delay: 65 });
+  await wait(400);
+  await click(button(page, "送信"));
+  await answered(page);
+  await wait(1400);
+  await click(button(page, "ノードに分ける"));
+  await edited(page);
+  await wait(900);
+  await click(button(page, "全体"));
+  await idle(page);
+  await wait(1300);
+  await click(card(page, "夜ふかし営業"));
+  await idle(page);
+  await wait(600);
+  await click(button(page, "広げて"));
+  await answered(page);
+  await wait(2200);
+  await click(button(page, "横"));
+  await click(button(page, "全体"));
+  await idle(page);
+  await wait(1500);
+  await click(button(page, "樹形"));
+  await click(button(page, "全体"));
+  await idle(page);
+  await wait(1800);
+  await cdp.send("Page.stopScreencast");
+  const end = Date.now() / 1000;
+  await browser.close();
+
+  const list = frames.map((f, i) => `file '${f.file}'\nduration ${Math.max(0.001, (frames[i + 1]?.at ?? end) - f.at).toFixed(4)}`);
+  writeFileSync(join(tmp, "frames.txt"), `${list.join("\n")}\nfile '${frames.at(-1)!.file}'\n`);
+  execFileSync("ffmpeg", ["-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", join(tmp, "frames.txt"),
+    "-vf", "fps=12,split[a][b];[a]palettegen=max_colors=96:stats_mode=full[p];[b][p]paletteuse=dither=none:diff_mode=rectangle",
+    join(images, "demo.gif")], { stdio: "inherit" });
+}
+
+async function photos(url: string) {
+  const browser = await chromium.launch();
+  const open = async (colorScheme: "light" | "dark") => {
+    const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2, colorScheme, locale: "ja-JP" });
+    await page.goto(url);
+    await idle(page);
+    return page;
+  };
+  const shot = (page: Page, name: string) => page.screenshot({ path: join(images, `${name}.png`) });
+
+  const page = await open("light");
+  await button(page, "隙間を埋める").click();
+  await page.getByText("補完の候補を2件").waitFor();
+  await page.getByText("補完の候補を2件").waitFor({ state: "hidden", timeout: 8000 });
+  await button(page, "全体").click();
+  await idle(page);
+  await shot(page, "gaps");
+  for (let i = 0; i < 2; i++) {
+    await page.locator(".world .ghost .card").first().click();
+    await button(page, "却下する").click();
+    await idle(page);
+  }
+
+  await card(page, "人が来るきっかけ").click();
+  await page.getByLabel("メッセージ").fill("用がなくても寄れる理由って、たとえば？");
+  await button(page, "送信").click();
+  await answered(page);
+  await button(page, "ノードに分ける").click();
+  await edited(page);
+  await card(page, "夜ふかし営業").click();
+  await button(page, "広げて").click();
+  await answered(page);
+  await button(page, "全体").click();
+  await idle(page);
+  await shot(page, "widen");
+
+  const dark = await open("dark");
+  await button(dark, "横").click();
+  await idle(dark);
+  await card(dark, "棚を町の人が選ぶ").click();
+  await button(dark, "全体").click();
+  await idle(dark);
+  await shot(dark, "horizontal-dark");
+  await browser.close();
+}
+
+mkdirSync(images, { recursive: true });
+try {
+  await Promise.all([withServer(5192, film), withServer(5193, photos)]);
+} finally {
+  rmSync(tmp, { recursive: true, force: true });
+}
