@@ -1,4 +1,4 @@
-import type { Chapter, Direction, GraphEdge, GraphNode } from "../types.ts";
+import type { Direction, GraphEdge, GraphNode } from "../types.ts";
 
 /** row は流れの向きの段。side は 0 が本流、-1 / 1 がその左右 */
 export interface Cell { row: number; side: number }
@@ -29,12 +29,10 @@ export interface Structure {
   rootOf: Map<number, number>;
   /** 根の順の木 */
   trees: Record<Direction, Tree[]>;
-  /** 章の頭 */
-  chapters: Set<number>;
   neighbors: Map<number, number[]>;
 }
 
-export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters: Chapter[]): Structure {
+export function buildStructure(nodes: GraphNode[], edges: GraphEdge[]): Structure {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const parent = new Map<number, number | null>(nodes.map((n) => [n.id, null]));
   const children = new Map<number, number[]>(nodes.map((n) => [n.id, []]));
@@ -80,8 +78,6 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters:
     depth.set(n, best === null ? 1 : depth.get(best)! + 1);
   }
 
-  const marked = new Set(chapters.map((c) => c.headId).filter((id) => byId.has(id)));
-
   const rootOf = new Map<number, number>();
   for (const n of order) rootOf.set(n, rootOf.get(parent.get(n) ?? n) ?? n);
   const plan = (arrange: typeof arrangeList) => roots.map((root) =>
@@ -89,20 +85,7 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], chapters:
   const levels = plan(arrangeLevels);
   const trees = { vertical: levels, list: plan(arrangeList), horizontal: levels };
 
-  return { nodes: byId, parent, children, next, treeEdge, extraEdges, roots, rootOf, trees, chapters: marked, neighbors };
-}
-
-/** 章の配下。次の章の頭に当たるまでの子孫（頭は含まない） */
-export function chapterMembers(s: Structure, head: number): number[] {
-  const out: number[] = [];
-  const stack = [...s.children.get(head)!];
-  while (stack.length) {
-    const n = stack.shift()!;
-    if (s.chapters.has(n)) continue;
-    out.push(n);
-    stack.push(...s.children.get(n)!);
-  }
-  return out;
+  return { nodes: byId, parent, children, next, treeEdge, extraEdges, roots, rootOf, trees, neighbors };
 }
 
 /**

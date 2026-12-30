@@ -2,21 +2,21 @@ import { describe, expect, it } from "vitest";
 import { fitWidths, type Widths } from "../src/layout/fit.ts";
 import { ALL_OPEN, close, closeAll, open, reveal, same, visible, type Hidden } from "../src/layout/fold.ts";
 import { computeLayout, type Layout } from "../src/layout/layout.ts";
-import { buildStructure, chapterMembers, type Structure } from "../src/layout/structure.ts";
+import { buildStructure, type Structure } from "../src/layout/structure.ts";
 import { tween } from "../src/layout/tween.ts";
-import type { Chapter, Direction, GraphEdge, GraphNode } from "../src/types.ts";
+import type { Direction, GraphEdge, GraphNode } from "../src/types.ts";
 import { fakeSizes, findOverlaps, seedGraph } from "./helpers.ts";
 
 const DIRS: Direction[] = ["vertical", "list", "horizontal"];
-const setup = (nodes: GraphNode[], edges: GraphEdge[], chapters: Chapter[], widths?: Widths) => {
-  const structure = buildStructure(nodes, edges, chapters);
+const setup = (nodes: GraphNode[], edges: GraphEdge[], widths?: Widths) => {
+  const structure = buildStructure(nodes, edges);
   const sizes = fakeSizes(structure, edges, widths);
   return (direction: Direction = "vertical"): Layout => computeLayout({ structure, sizes, direction });
 };
 /** 開閉した状態での配置 */
-const folded = (s: Structure, hidden: Hidden, chapters: Chapter[], widths?: Widths) => {
+const folded = (s: Structure, hidden: Hidden, widths?: Widths) => {
   const v = visible(s, hidden);
-  return setup(v.nodes, v.edges, chapters, widths);
+  return setup(v.nodes, v.edges, widths);
 };
 const shown = (s: Structure, hidden: Hidden) => [...s.nodes.keys()].filter((id) => !hidden.has(id)).sort((a, b) => a - b);
 
@@ -28,7 +28,7 @@ const random = (seed: number) => () => {
 };
 
 const g = seedGraph();
-const full = buildStructure(g.nodes, g.edges, g.chapters);
+const full = buildStructure(g.nodes, g.edges);
 
 describe("開閉", () => {
   const shut = closeAll(full);
@@ -69,16 +69,11 @@ describe("開閉", () => {
     expect(visible(full, one).edges.some((e) => e.kind === "merge")).toBe(true);
     expect(visible(full, close(full, new Set(), 2, 10)).edges.some((e) => e.kind === "merge")).toBe(false);
   });
-
-  it("章の配下は、次の章の手前まで", () => {
-    expect(chapterMembers(full, 9)).toEqual([15]);
-    expect(chapterMembers(full, 11)).toEqual([13]);
-  });
 });
 
 describe("見本のマップ", () => {
   it("本流は一直線", () => {
-    const l = setup(g.nodes, g.edges, g.chapters)();
+    const l = setup(g.nodes, g.edges)();
     for (const id of [2, 16, 6, 7, 8, 9, 15, 10, 11]) {
       const n = l.nodes.get(id)!;
       expect(n.x + n.w / 2).toBeCloseTo(0, 5);
@@ -87,8 +82,8 @@ describe("見本のマップ", () => {
 
   it("開閉の途中は前の配置から次の配置へつながる", () => {
     for (const dir of DIRS) {
-      const a = folded(full, closeAll(full), g.chapters)(dir);
-      const b = setup(g.nodes, g.edges, g.chapters)(dir);
+      const a = folded(full, closeAll(full))(dir);
+      const b = setup(g.nodes, g.edges)(dir);
       for (const [from, to] of [[a, b], [b, a]]) {
         const first = tween(from, to, 0, full.parent);
         for (const [id, n] of from.nodes) expect(first.nodes.get(id)!.x).toBeCloseTo(n.x);
@@ -102,22 +97,20 @@ describe("見本のマップ", () => {
 });
 
 describe("ランダムなマップ", () => {
-  it("どう開閉しても、分岐・脇の章・独立ノードがあっても重ならない", () => {
+  it("どう開閉しても、分岐・独立ノードがあっても重ならない", () => {
     const bad: string[] = [];
     for (let seed = 1; seed <= 200; seed++) {
       const r = random(seed);
       const size = 1 + Math.floor(r() * 35);
       const nodes: GraphNode[] = [];
       const edges: GraphEdge[] = [];
-      const chapters: Chapter[] = [];
       for (let id = 1; id <= size; id++) {
         const text = (n: number) => "あ".repeat(1 + Math.floor(r() * n));
         nodes.push({ id, mapId: 1, title: text(16), role: null, gist: text(40), kind: "claim", level: 1 + Math.floor(r() * 3), origin: "original", talks: 0 });
         if (id > 1 && r() < 0.95) edges.push({ id, fromId: r() < 0.6 ? id - 1 : 1 + Math.floor(r() * (id - 1)), toId: id, kind: r() < 0.6 ? "flow" : "branch", label: r() < 0.4 ? text(6) : "" });
         if (id > 3 && r() < 0.12) edges.push({ id: 1000 + id, fromId: 1 + Math.floor(r() * (id - 1)), toId: id, kind: "merge", label: r() < 0.5 ? text(6) : "" });
-        if (r() < 0.15) chapters.push({ id, headId: id });
       }
-      const s = buildStructure(nodes, edges, chapters);
+      const s = buildStructure(nodes, edges);
       const states: [string, Hidden][] = [["閉", closeAll(s)], ["1段", s.roots.reduce((h, r) => open(s, h, r), closeAll(s))], ["全部", ALL_OPEN]];
       let hidden = closeAll(s);
       for (let i = 0; i < 8; i++) {
@@ -128,7 +121,7 @@ describe("ランダムなマップ", () => {
         states.push([`操作${i}`, hidden]);
       }
       for (const [name, h] of states) for (const dir of DIRS) {
-        for (const o of findOverlaps(folded(s, h, chapters, seed % 2 ? undefined : { card: 190, gap: 16 })(dir))) bad.push(`seed=${seed} ${dir} ${name} ${o}`);
+        for (const o of findOverlaps(folded(s, h, seed % 2 ? undefined : { card: 190, gap: 16 })(dir))) bad.push(`seed=${seed} ${dir} ${name} ${o}`);
       }
     }
     expect(bad.slice(0, 10)).toEqual([]);
@@ -137,7 +130,7 @@ describe("ランダムなマップ", () => {
 
 describe("分岐だけで育つマップ", () => {
   it("本流がなくても、1段ずつ開く", () => {
-    const s = buildStructure([1, 2, 3, 4, 5].map(node), edges, []);
+    const s = buildStructure([1, 2, 3, 4, 5].map(node), edges);
     const shut = closeAll(s);
     expect(shown(s, shut)).toEqual([1]);
     expect(shown(s, open(s, shut, 1))).toEqual([1, 2, 3]);
@@ -150,40 +143,33 @@ describe("分岐だけで育つマップ", () => {
   const edges = [e(1, 1, 2), e(2, 1, 3), e(3, 2, 4), e(4, 2, 5)];
 
   const box = (l: Layout, id: number) => l.nodes.get(id)!;
-  const chaptered = [[], [{ id: 1, headId: 2 }, { id: 2, headId: 3 }]];
 
   it("一覧では、ファイル一覧のように字下げして上から順に積む", () => {
-    for (const chapters of chaptered) {
-      const l = setup([1, 2, 3, 4, 5].map(node), edges, chapters)("list");
-      const order = [1, 2, 4, 5, 3];
-      order.slice(1).forEach((id, i) => expect(box(l, id).y).toBeGreaterThan(box(l, order[i]).y + box(l, order[i]).h));
-      for (const x of edges) expect(box(l, x.toId).x).toBeGreaterThan(box(l, x.fromId).x);
-      expect(box(l, 2).x).toBeCloseTo(box(l, 3).x);
-      expect(box(l, 4).x).toBeCloseTo(box(l, 5).x);
-    }
+    const l = setup([1, 2, 3, 4, 5].map(node), edges)("list");
+    const order = [1, 2, 4, 5, 3];
+    order.slice(1).forEach((id, i) => expect(box(l, id).y).toBeGreaterThan(box(l, order[i]).y + box(l, order[i]).h));
+    for (const x of edges) expect(box(l, x.toId).x).toBeGreaterThan(box(l, x.fromId).x);
+    expect(box(l, 2).x).toBeCloseTo(box(l, 3).x);
+    expect(box(l, 4).x).toBeCloseTo(box(l, 5).x);
   });
 
   it("横向きでは、子は必ず親の右に並ぶ", () => {
-    for (const chapters of chaptered) {
-      const l = setup([1, 2, 3, 4, 5].map(node), edges, chapters)("horizontal");
-      for (const x of edges) expect(box(l, x.toId).x).toBeGreaterThan(box(l, x.fromId).x + box(l, x.fromId).w);
-      expect(box(l, 2).y).toBeLessThan(box(l, 3).y);
-    }
+    const l = setup([1, 2, 3, 4, 5].map(node), edges)("horizontal");
+    for (const x of edges) expect(box(l, x.toId).x).toBeGreaterThan(box(l, x.fromId).x + box(l, x.fromId).w);
+    expect(box(l, 2).y).toBeLessThan(box(l, 3).y);
   });
 
   it("樹形では、子は必ず親の下に作った順で並び、親は子の中央に来る", () => {
-    for (const chapters of chaptered) {
-      const l = setup([1, 2, 3, 4, 5].map(node), edges, chapters)();
-      for (const x of edges) expect(box(l, x.toId).y).toBeGreaterThan(box(l, x.fromId).y + box(l, x.fromId).h);
-      expect(mid(l, 2)).toBeLessThan(mid(l, 3));
-      expect(mid(l, 1)).toBeCloseTo((mid(l, 2) + mid(l, 3)) / 2);
-      expect(mid(l, 2)).toBeCloseTo((mid(l, 4) + mid(l, 5)) / 2);
-    }
+    const l = setup([1, 2, 3, 4, 5].map(node), edges)();
+    for (const x of edges) expect(box(l, x.toId).y).toBeGreaterThan(box(l, x.fromId).y + box(l, x.fromId).h);
+    expect(mid(l, 2)).toBeLessThan(mid(l, 3));
+    expect(mid(l, 1)).toBeCloseTo((mid(l, 2) + mid(l, 3)) / 2);
+    expect(mid(l, 2)).toBeCloseTo((mid(l, 4) + mid(l, 5)) / 2);
   });
 
   it("続きは真下、分岐はその右の下の段に来る", () => {
     for (const dir of ["vertical", "list"] as const) {
-    const l = setup([1, 2, 3].map(node), [e(1, 1, 2, "flow"), e(2, 1, 3)], [{ id: 1, headId: 1 }])(dir);
+    const l = setup([1, 2, 3].map(node), [e(1, 1, 2, "flow"), e(2, 1, 3)])(dir);
     expect(mid(l, 2)).toBeCloseTo(mid(l, 1));
     expect(box(l, 3).y).toBeCloseTo(box(l, 2).y);
     expect(box(l, 3).x).toBeGreaterThan(box(l, 2).x + box(l, 2).w);
@@ -194,7 +180,7 @@ describe("分岐だけで育つマップ", () => {
     const n = 12;
     const many = Array.from({ length: n }, (_, i) => [...(i ? [e(i, i, i + 1, "flow")] : []), e(100 + i, i + 1, 100 + i), e(200 + i, i + 1, 200 + i)]).flat();
     const ids = Array.from({ length: n }, (_, i) => [i + 1, 100 + i, 200 + i]).flat();
-    const l = setup(ids.map(node), many, [{ id: 1, headId: 1 }])("list");
+    const l = setup(ids.map(node), many)("list");
     expect(l.bounds.w).toBeLessThan(1100);
     expect(findOverlaps(l)).toEqual([]);
   });
@@ -205,8 +191,8 @@ describe("横幅に収める", () => {
     for (const dir of ["vertical", "list"] as const) for (const room of [760, 900, 1012, 1400]) {
       for (const h of [closeAll(full), open(full, closeAll(full), 2), close(full, ALL_OPEN, 2, 10), ALL_OPEN]) {
         const v = visible(full, h);
-        const w = fitWidths(buildStructure(v.nodes, v.edges, g.chapters), dir, room);
-        expect(setup(v.nodes, v.edges, g.chapters, w)(dir).bounds.w, `${dir} ${room}`).toBeLessThanOrEqual(room);
+        const w = fitWidths(buildStructure(v.nodes, v.edges), dir, room);
+        expect(setup(v.nodes, v.edges, w)(dir).bounds.w, `${dir} ${room}`).toBeLessThanOrEqual(room);
       }
     }
     expect(fitWidths(full, "vertical", 1400).card).toBe(300); // 余裕があるときは詰めない
@@ -217,7 +203,7 @@ describe("壊れたデータ", () => {
   it("循環や二重の親があっても止まらない", () => {
     const node = (id: number): GraphNode => ({ id, mapId: 1, title: "t", role: null, gist: "g", kind: "claim", level: 1, origin: "original", talks: 0 });
     const e = (id: number, fromId: number, toId: number, kind: GraphEdge["kind"] = "flow"): GraphEdge => ({ id, fromId, toId, kind, label: "" });
-    const s = buildStructure([1, 2, 3].map(node), [e(1, 1, 2), e(2, 2, 3), e(3, 3, 1), e(4, 1, 3, "merge"), e(5, 9, 1)], []);
+    const s = buildStructure([1, 2, 3].map(node), [e(1, 1, 2), e(2, 2, 3), e(3, 3, 1), e(4, 1, 3, "merge"), e(5, 9, 1)]);
     expect(s.trees.list[0].cells.size).toBe(3);
     expect(s.extraEdges.map((x) => x.id).sort()).toEqual([3, 4]);
     expect(shown(s, closeAll(s))).toEqual([1, 2, 3]);

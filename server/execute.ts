@@ -24,7 +24,7 @@ export function locate(db: Db, nodeId: number) {
   const row = db.prepare("SELECT map_id AS mapId FROM nodes WHERE id = ?").get(nodeId) as { mapId: number } | undefined;
   if (!row) throw new UserError("ノードが見つかりません");
   const graph = graphOf(db, row.mapId);
-  return { graph, node: graph.nodes.find((n) => n.id === nodeId)!, structure: buildStructure(graph.nodes, graph.edges, graph.chapters) };
+  return { graph, node: graph.nodes.find((n) => n.id === nodeId)!, structure: buildStructure(graph.nodes, graph.edges) };
 }
 
 export const quote = (s: string) => `「${s.length > 16 ? `${s.slice(0, 16)}…` : s}」`;
@@ -79,14 +79,8 @@ export function run(db: Db, cmd: Command): Result {
           db.prepare("UPDATE edges SET from_id = ?, kind = ? WHERE id = ?").run(parent, incoming!.kind === "flow" ? e.kind : "branch", e.id);
         }
       }
-      // 章の頭を消したら、章は続きのノードが引き継ぐ
-      const next = s.next.get(cmd.id)!;
-      const chapter = graph.chapters.find((c) => c.headId === cmd.id);
-      if (chapter && next !== null && !graph.chapters.some((c) => c.headId === next)) {
-        db.prepare("UPDATE chapters SET head_id = ? WHERE id = ?").run(next, chapter.id);
-      }
       db.prepare("DELETE FROM nodes WHERE id = ?").run(cmd.id);
-      return { label: `${quote(node.title)}を削除`, mapId: graph.map.id, nodeId: parent ?? next };
+      return { label: `${quote(node.title)}を削除`, mapId: graph.map.id, nodeId: parent ?? s.next.get(cmd.id)! };
     }
     case "addMerge": {
       const { graph, node } = locate(db, cmd.fromId);
@@ -108,13 +102,6 @@ export function run(db: Db, cmd: Command): Result {
       // 線の間に入れるはずだった候補も、行き場がなくなる
       if (e.kind !== "merge") db.prepare("DELETE FROM gaps WHERE from_id = ? AND to_id = ? AND status = 'pending'").run(e.f, e.t);
       return { label: `${quote(node.title)}から${quote(to.title)}への線を削除`, mapId: graph.map.id, nodeId: null };
-    }
-    case "setChapter": {
-      const { graph, node } = locate(db, cmd.nodeId);
-      const has = graph.chapters.some((c) => c.headId === cmd.nodeId);
-      if (cmd.on && !has) db.prepare("INSERT INTO chapters (head_id) VALUES (?)").run(cmd.nodeId);
-      else if (!cmd.on) db.prepare("DELETE FROM chapters WHERE head_id = ?").run(cmd.nodeId);
-      return { label: `${quote(node.title)}${cmd.on ? "を章にする" : "の章を解除"}`, mapId: graph.map.id, nodeId: null };
     }
     case "createMap": {
       const mapId = Number(db.prepare("INSERT INTO maps (title) VALUES (?)").run(cmd.title).lastInsertRowid);

@@ -1,4 +1,3 @@
-import { chapterMembers } from "../src/layout/structure.ts";
 import { z } from "zod";
 import { Command } from "../src/commands.ts";
 import { WIDEN, type ChatState, type Graph, type Message, type RuleDraft, type Suggestion } from "../src/types.ts";
@@ -152,9 +151,9 @@ function withoutMark(onText: (delta: string) => void) {
 export async function summarize(db: Db, nodeId: number, title: boolean): Promise<Result> {
   const { graph, node, structure: s } = locate(db, nodeId);
   const talk = messagesOf(db, nodeId);
-  // 真っすぐ続くノードは次の話なので含めない。章の頭だけは、章の全体をまとめる
+  // 真っすぐ続くノードは次の話なので含めない
   const branches = s.children.get(nodeId)!.filter((c) => s.treeEdge.get(c)!.kind === "branch");
-  const under = s.chapters.has(nodeId) ? chapterMembers(s, nodeId) : branches.flatMap((c) => subtree(s, c));
+  const under = branches.flatMap((c) => subtree(s, c));
   if (!talk.length && !under.length) throw new UserError("まとめる会話も、分かれたノードもまだありません");
   const describe = (id: number) => {
     const n = s.nodes.get(id)!;
@@ -228,7 +227,7 @@ export async function findGaps(db: Db, mapId: number, signal?: AbortSignal): Pro
 }
 
 const Operation = z.object({
-  op: z.enum(["addNode", "updateNode", "deleteNode", "reparent", "addMerge", "removeLine", "startChapter", "endChapter", "splitMap", "renameMap", "findGaps"]),
+  op: z.enum(["addNode", "updateNode", "deleteNode", "reparent", "addMerge", "removeLine", "splitMap", "renameMap", "findGaps"]),
   ref: z.string().nullable(), node: z.string().nullable(), target: z.string().nullable(),
   title: z.string().nullable(), gist: z.string().nullable(), kind: Kind.nullable(), relation: Relation.nullable(),
 });
@@ -296,7 +295,6 @@ function applyOperations(db: Db, mapId: number, ops: z.infer<typeof Operation>[]
         cmd = { type: "deleteEdge", id };
         break;
       }
-      case "startChapter": case "endChapter": cmd = { type: "setChapter", nodeId: idOf(o.node), on: o.op === "startChapter" }; break;
       case "splitMap": cmd = { type: "splitMap", nodeId: idOf(o.node), title: o.title }; break;
       case "renameMap": cmd = { type: "renameMap", id: mapId, title: o.title }; break;
     }

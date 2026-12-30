@@ -88,8 +88,6 @@ it("要旨は会話と分かれたノードからまとめ、続きのノード�
   expect(graph().nodes.find((n) => n.id === 8)).toMatchObject({ title: was.title, gist: was.gist });
   // まとめる中身がなければ、見出しの言い換えを作らずに断る
   await expect(ai.summarize(db, 7, false)).rejects.toThrow("まだありません");
-  // 章の頭は、次の章の手前までをまとめる
-  expect((await gist(9)).gist).toBe("まとめ：会話0件、枝15");
 });
 
 it("切り分けを戻しても、後から変えた要旨は残る", async () => {
@@ -119,7 +117,7 @@ it("隙間の候補を出し、承認すると線の間に入り、却下する�
   expect(await ai.findGaps(db, 1)).toBe(2); // 存在しない線の分は捨てる
   const [a, b] = graph().gaps;
   const ghosts = withGhosts(graph());
-  const s = buildStructure(ghosts.nodes, ghosts.edges, ghosts.chapters);
+  const s = buildStructure(ghosts.nodes, ghosts.edges);
   expect(s.next.get(10)).toBe(-a.id);
   expect(s.next.get(-a.id)).toBe(11);
 
@@ -147,7 +145,7 @@ it("チャットからの操作は1回で全部戻せる。途中で失敗した
   let g = graph();
   const made = g.nodes.find((n) => n.title === "操作方法")!;
   expect(g.edges.find((e) => e.toId === 12)!.fromId).toBe(made.id);
-  expect(g.chapters.some((c) => c.headId === made.id)).toBe(true);
+  expect(made.gist).toBe("操作の話をまとめた。");
   expect(ai.chatState(db, 1).messages.at(-1)!.text).toContain("実行した操作：");
   travel(db, "undo");
   g = graph();
@@ -225,10 +223,10 @@ it("書き出して読み込むと同じ中身の新しいマップになる。M
   const data = exportMap(db, 1);
   const { mapId } = importMap(db, JSON.parse(JSON.stringify(data)));
   const again = exportMap(db, mapId);
-  const strip = (d: typeof data) => [d.title, d.nodes.map(({ id: _, ...n }) => n), d.edges.map((e) => [e.kind, e.label]), d.chapters.length, d.messages.map((m) => m.text)];
+  const strip = (d: typeof data) => [d.title, d.nodes.map(({ id: _, ...n }) => n), d.edges.map((e) => [e.kind, e.label]), d.messages.map((m) => m.text)];
   expect(strip(again)).toEqual(strip(data));
   // 一本化する前に書き出したファイルも読める
-  const old = importMap(db, { ...data, nodes: data.nodes.map((n) => ({ ...n, title: `長い${n.title}`, label: n.title, body: "本文" })), chapters: data.chapters.map((c) => ({ ...c, badge: "①" })) });
+  const old = importMap(db, { ...data, nodes: data.nodes.map((n) => ({ ...n, title: `長い${n.title}`, label: n.title, body: "本文" })), chapters: [{ headId: 1, badge: "①" }] });
   expect(strip(exportMap(db, old.mapId))).toEqual(strip(data));
   const muse = importMap(db, sample());
   expect(getGraph(db, muse.mapId)!.nodes).toHaveLength(17);

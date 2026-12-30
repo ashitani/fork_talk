@@ -3,14 +3,13 @@ import { sample } from "./sample.ts";
 import { MARGIN, type EdgePath, type Layout, type Rect, type Sizes } from "../src/layout/layout.ts";
 import type { Widths } from "../src/layout/fit.ts";
 import type { Structure } from "../src/layout/structure.ts";
-import type { Chapter, GraphEdge, GraphNode } from "../src/types.ts";
+import type { GraphEdge, GraphNode } from "../src/types.ts";
 
 export function seedGraph() {
   const d = convertMuse(sample());
   return {
     nodes: d.nodes.map((n) => ({ ...n, mapId: 1, talks: 0 })) as GraphNode[],
     edges: d.edges as GraphEdge[],
-    chapters: d.chapters.map((c, i) => ({ id: i + 1, ...c })) as Chapter[],
   };
 }
 

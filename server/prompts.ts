@@ -5,7 +5,7 @@ import type { Graph, GraphNode, Message, RuleDraft, Suggestion } from "../src/ty
 const KIND = { topic: "話題", claim: "主張", question: "問い", decision: "結論" };
 const ORIGIN = { original: "", bridge: "・AIの補完", ai: "・AIの分岐", manual: "" };
 
-export const structureOf = (g: Graph): Structure => buildStructure(g.nodes, g.edges, g.chapters);
+export const structureOf = (g: Graph): Structure => buildStructure(g.nodes, g.edges);
 
 const COMMON = `あなたは「Fork Talk」の中で、人の思考を一緒に進める相手です。会話は1本の履歴ではなく、ノードを線でつないだ思考の地図として保存されています。
 - 地図のうち「AIの補完」「AIの分岐」と付いたノードは、本人の発言ではなくAIが書いたものです。本人の考えとして扱わないでください。
@@ -34,7 +34,7 @@ export const NODE_CHAT = `${COMMON}
 - 同意や言い換えで終わらず、本人の話から一歩進んだ見方や具体例、必要なら反論を1つ出します。
 ${PROPOSE}
 - 地図にない事実を、本人が言ったことのように書かないでください。
-- 地図の変更（ノードの追加・書き換え・削除・つなぎ替え、線を引く・消す、章、マップの切り分け、隙間埋めなど）もできます。最後の発言で本人がはっきり変更を頼んだときは、返事を書かずに ${EDIT} とだけ出力してください。会話を引き継いだ係が実行し、結果を伝えます。以前の返事に「変更できない」とあっても、今はできます。
+- 地図の変更（ノードの追加・書き換え・削除・つなぎ替え、線を引く・消す、マップの切り分け、隙間埋めなど）もできます。最後の発言で本人がはっきり変更を頼んだときは、返事を書かずに ${EDIT} とだけ出力してください。会話を引き継いだ係が実行し、結果を伝えます。以前の返事に「変更できない」とあっても、今はできます。
 - 「今の指摘をルールに足して」のように、マップ作りのルールに入れるよう頼まれたときと、<rule_drafts> の案を直すよう頼まれたときも、同じく ${EDIT} とだけ出力してください。
 - 変更の相談や感想、できるかどうかの質問なら、${EDIT} は出さず普通に会話します。`;
 
@@ -104,7 +104,6 @@ ${PROPOSE}
 - reparent: node を配下ごと target の下へつなぎ替える（target が null なら独立）。relation
 - addMerge: node から target へ合流の線を引く
 - removeLine: node と target を直接結ぶ線を消す。合流の線でも、続き・分岐の線でもよい。ノードは消えず、続き・分岐の線を消すと、先のノードは配下ごと独立する
-- startChapter / endChapter: node から始まる章を作る／解除する
 - splitMap: node とその配下を、title という名前の新しいマップへ切り分ける
 - renameMap: いまのマップの名前を title に変える
 - findGaps: 論理の飛びを探して橋渡しの候補を出す（「隙間を埋めて」と頼まれたとき）
@@ -150,7 +149,7 @@ export function outline(g: Graph, s = structureOf(g)): string {
   const lines: string[] = [];
   walk(s, (n, depth) => {
     const e = s.treeEdge.get(n.id);
-    lines.push(`${"  ".repeat(depth)}#${n.id} ${s.chapters.has(n.id) ? "章の頭：" : ""}${n.title}［${KIND[n.kind]}${ORIGIN[n.origin]}${e ? `・${e.kind === "flow" ? "続き" : "分岐"}` : ""}］`);
+    lines.push(`${"  ".repeat(depth)}#${n.id} ${n.title}［${KIND[n.kind]}${ORIGIN[n.origin]}${e ? `・${e.kind === "flow" ? "続き" : "分岐"}` : ""}］`);
   });
   for (const e of s.extraEdges) lines.push(`合流: #${e.fromId} → #${e.toId}`);
   return `<map title="${g.map.title}">\n${lines.join("\n")}\n</map>`;

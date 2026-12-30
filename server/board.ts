@@ -63,7 +63,7 @@ export function treeText(g: Graph): string {
   const lines: string[] = [];
   walk(s, (n, depth) => {
     const e = s.treeEdge.get(n.id);
-    const marks = [e && (e.kind === "flow" ? "続き" : "分岐"), s.chapters.has(n.id) && "章の頭", n.origin !== "original" && n.origin !== "manual" && "AIが作成"].filter(Boolean);
+    const marks = [e && (e.kind === "flow" ? "続き" : "分岐"), n.origin !== "original" && n.origin !== "manual" && "AIが作成"].filter(Boolean);
     const pad = "  ".repeat(depth);
     lines.push(`${pad}- ${n.title}${marks.length ? `（${marks.join("・")}）` : ""}${n.gist ? `\n${pad}  ${n.gist.replace(/\s*\n\s*/g, " ")}` : ""}`);
   });

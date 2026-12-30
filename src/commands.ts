@@ -14,7 +14,6 @@ export const Command = z.discriminatedUnion("type", [
   z.object({ type: z.literal("deleteNode"), id }),
   z.object({ type: z.literal("addMerge"), fromId: id, toId: id, label: z.string().trim().max(20) }),
   z.object({ type: z.literal("deleteEdge"), id }),
-  z.object({ type: z.literal("setChapter"), nodeId: id, on: z.boolean() }),
   z.object({ type: z.literal("createMap"), title: mapTitle }),
   z.object({ type: z.literal("renameMap"), id, title: mapTitle }),
   z.object({ type: z.literal("copyMap"), id }),

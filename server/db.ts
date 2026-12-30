@@ -1,7 +1,7 @@
 import Database from "better-sqlite3";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import type { Chapter, Gap, Graph, GraphEdge, GraphNode, MapInfo } from "../src/types.ts";
+import type { Gap, Graph, GraphEdge, GraphNode, MapInfo } from "../src/types.ts";
 import { installHistory } from "./history.ts";
 
 /** 配列の n 番目が user_version n → n+1 の移行。既存の要素は書き換えず、末尾に足す */
@@ -38,6 +38,7 @@ const MIGRATIONS = [
   );
   CREATE INDEX edges_from ON edges(from_id);
   CREATE INDEX edges_to ON edges(to_id);
+  -- 以前あった「章」の頭。いまは使わない
   CREATE TABLE chapters (
     id INTEGER PRIMARY KEY,
     head_id INTEGER NOT NULL UNIQUE REFERENCES nodes(id) ON DELETE CASCADE,
@@ -187,14 +188,11 @@ export function getGraph(db: Db, mapId: number): Graph | null {
      JOIN nodes a ON a.id = e.from_id JOIN nodes b ON b.id = e.to_id
      WHERE a.map_id = ? AND b.map_id = a.map_id ORDER BY e.id`,
   ).all(mapId) as GraphEdge[];
-  const chapters = db.prepare(
-    `SELECT c.id, c.head_id AS headId FROM chapters c JOIN nodes n ON n.id = c.head_id WHERE n.map_id = ? ORDER BY c.id`,
-  ).all(mapId) as Chapter[];
   // 間の線がなくなった候補は出さない
   const gaps = db.prepare(
     `SELECT g.id, g.from_id AS fromId, g.to_id AS toId, g.title, g.gist, g.reason FROM gaps g
      WHERE g.map_id = ? AND g.status = 'pending'
        AND EXISTS (SELECT 1 FROM edges e WHERE e.from_id = g.from_id AND e.to_id = g.to_id AND e.kind <> 'merge') ORDER BY g.id`,
   ).all(mapId) as Gap[];
-  return { map, nodes, edges, chapters, gaps };
+  return { map, nodes, edges, gaps };
 }

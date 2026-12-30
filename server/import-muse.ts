@@ -13,30 +13,21 @@ export interface MuseExport {
 
 const PREFIX = /^([^：:「」。、]{1,10})[：:]\s*/;
 
-/** 「②転用：履歴…」を 章番号・役割・見出し に分ける */
-export function splitTitle(raw: string): { badge: string | null; role: string | null; title: string } {
-  let title = raw.trim();
-  let badge: string | null = null;
-  const num = title.match(/^[①-⑳]/);
-  if (num) {
-    badge = num[0];
-    title = title.slice(1).trim();
-  }
+/** 「②転用：履歴…」から番号を外し、役割と見出しに分ける */
+export function splitTitle(raw: string): { role: string | null; title: string } {
+  let title = raw.trim().replace(/^[①-⑳]\s*/, "");
   let role: string | null = null;
   const prefix = title.match(PREFIX);
   if (prefix && title.length > prefix[0].length) {
     role = prefix[1];
     title = title.slice(prefix[0].length);
   }
-  if (!badge && role === "結論") badge = "結";
-  return { badge, role, title };
+  return { role, title };
 }
 
 export function convertMuse(data: MuseExport) {
-  const chapters: { headId: number }[] = [];
   const nodes = data.nodes.map((n) => {
-    const { badge, role, title } = splitTitle(n.title);
-    if (badge) chapters.push({ headId: n.id });
+    const { role, title } = splitTitle(n.title);
     const kind = n.kind as NodeKind;
     return {
       id: n.id,
@@ -51,5 +42,5 @@ export function convertMuse(data: MuseExport) {
   });
   const edges = data.edges.map((e) => ({ ...e, kind: e.kind as EdgeKind }));
   const map = data.maps.find((m) => m.id === data.currentMapId) ?? data.maps[0];
-  return { title: map.title, nodes, edges, chapters };
+  return { title: map.title, nodes, edges };
 }

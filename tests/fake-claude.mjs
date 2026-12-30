@@ -55,7 +55,7 @@ function json() {
     return { reply: "線を消しました。", operations: [op({ op: "removeLine", node, target })] };
   }
   if (last.includes("まとめて")) {
-    return { reply: "まとめました。", operations: [op({ op: "addNode", ref: "new", target: "1", title: "操作方法", kind: "topic" }), op({ op: "reparent", node: "12", target: "new" }), op({ op: "startChapter", node: "new" })] };
+    return { reply: "まとめました。", operations: [op({ op: "addNode", ref: "new", target: "1", title: "操作方法", kind: "topic" }), op({ op: "reparent", node: "12", target: "new" }), op({ op: "updateNode", node: "new", gist: "操作の話をまとめた。" })] };
   }
   return { reply: `「${last}」について答えます。`, operations: [] };
 }

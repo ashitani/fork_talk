@@ -58,12 +58,12 @@ export function MapView({ graph, direction, selected, linking, onVisible, onSele
   /** 出ているノードの数が変わった */
   onVisible: (count: number) => void; onSelect: (id: number | null) => void; ref: Ref<MapHandle>;
 }) {
-  const full = useMemo(() => buildStructure(graph.nodes, graph.edges, graph.chapters), [graph]);
+  const full = useMemo(() => buildStructure(graph.nodes, graph.edges), [graph]);
   const [hidden, setHidden] = useFold(full, graph.map.id);
   const { structure, edges } = useMemo(() => {
     const v = visible(full, hidden);
-    return { structure: buildStructure(v.nodes, v.edges, graph.chapters), edges: v.edges };
-  }, [full, hidden, graph.chapters]);
+    return { structure: buildStructure(v.nodes, v.edges), edges: v.edges };
+  }, [full, hidden]);
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ w: 0, h: 0 });
   const { sizes, probe } = useSizes(structure, edges, direction, (view.w || 1200) - EDGE_MARGIN * 2);

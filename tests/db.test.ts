@@ -16,12 +16,11 @@ it("初めて起動したときは、空のマップが1つだけある", () => 
   expect(historyLabels(db)).toEqual({ undo: null, redo: null });
 });
 
-it("見本の章と補完を読み取る", () => {
+it("見本のノードと補完を読み取る", () => {
   const db = openDb(":memory:");
   seed(db);
   const g = getGraph(db, 1)!;
   expect([g.nodes.length, g.edges.length]).toEqual([17, 17]);
-  expect(g.chapters.map((c) => c.headId)).toEqual([1, 9, 10, 11]);
   expect(g.nodes.filter((n) => n.origin === "bridge")).toHaveLength(3);
   expect(getGraph(db, 99)).toBeNull();
 });
@@ -80,14 +79,14 @@ it("見出しと本文が別だった頃のDBは、短い見出しと要旨に�
     expect(texts()[0]).toEqual(["前の短い", "要旨"]);
     travel(db, "undo");
     expect(texts()[2]).toEqual(["消した", "消した本文"]);
-    expect(getGraph(db, 1)!.chapters.map((c) => c.headId)).toEqual([1, 3]);
+    expect(db.prepare("SELECT head_id FROM chapters ORDER BY id").pluck().all()).toEqual([1, 3]); // 使わなくなった章も、履歴は戻せる
     travel(db, "redo");
     expect(texts()).toHaveLength(2);
   });
 });
 
-it("見出しから章番号と役割を分ける", () => {
-  expect(splitTitle("②転用：記録・振り返りは料理にも必要")).toEqual({ badge: "②", role: "転用", title: "記録・振り返りは料理にも必要" });
-  expect(splitTitle("結論：記録帳がほしい")).toEqual({ badge: "結", role: "結論", title: "記録帳がほしい" });
+it("見出しから番号を外し、役割を分ける", () => {
+  expect(splitTitle("②転用：記録・振り返りは料理にも必要")).toEqual({ role: "転用", title: "記録・振り返りは料理にも必要" });
+  expect(splitTitle("結論：記録帳がほしい")).toEqual({ role: "結論", title: "記録帳がほしい" });
   expect(splitTitle("「控えめに」の量が分からない").title).toBe("「控えめに」の量が分からない");
 });

@@ -23,13 +23,10 @@ export interface GraphNode {
 
 export interface GraphEdge { id: number; fromId: number; toId: number; kind: EdgeKind; label: string }
 
-/** 章。頭のノードだけを持ち、配下は「次の章の頭に当たるまでの子孫」として決まる */
-export interface Chapter { id: number; headId: number }
-
 /** つながりの飛びを埋める橋渡しの候補 */
 export interface Gap { id: number; fromId: number; toId: number; title: string; gist: string; reason: string }
 
-export interface Graph { map: MapInfo; nodes: GraphNode[]; edges: GraphEdge[]; chapters: Chapter[]; gaps: Gap[] }
+export interface Graph { map: MapInfo; nodes: GraphNode[]; edges: GraphEdge[]; gaps: Gap[] }
 
 export interface Message { id: number; role: "user" | "assistant"; text: string }
 /** 話を広げてほしいときに送る言葉。ボタンも誘いも同じものを使う */

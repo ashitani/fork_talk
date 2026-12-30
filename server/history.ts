@@ -1,6 +1,6 @@
 import type { Db } from "./db.ts";
 
-/** 変更を記録する表。親を先に並べる */
+/** 変更を記録する表。親を先に並べる。chapters はもう使わないが、以前の履歴を戻せるように残す */
 const TABLES = ["maps", "nodes", "edges", "chapters", "messages", "splits", "gaps"];
 const KEEP = 300;
 

@@ -81,7 +81,6 @@ function GapPane({ graph, gap, run, approveGap, busy }: Props & { gap: Gap }) {
 
 function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy, onChat }: Props & { node: GraphNode }) {
   const [editing, setEditing] = useState(false);
-  const chapter = graph.chapters.some((c) => c.headId === node.id);
   /** ここから消せる線。続き・分岐の線は、下のノードの側にだけ出す */
   const lines = graph.edges.filter((e) => e.toId === node.id || (e.kind === "merge" && e.fromId === node.id));
   const others = maps.filter((m) => m.id !== graph.map.id);
@@ -108,7 +107,7 @@ function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy,
   const icon = (paths: ReactNode) => <svg className="icon" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true">{paths}</svg>;
   const waiting = busy.length > 0;
   /** 要旨にまとめる中身があるか。真っすぐ続くノードは次の話なので数えない */
-  const material = node.talks > 0 || chapter || graph.edges.some((e) => e.fromId === node.id && e.kind === "branch");
+  const material = node.talks > 0 || graph.edges.some((e) => e.fromId === node.id && e.kind === "branch");
   return (
     <Chat nodeId={node.id} onDone={onChat} pinned={(
         <div className="about">
@@ -131,7 +130,6 @@ function NodePane({ graph, maps, node, run, ask, link, develop, summarize, busy,
                 </button>
               ))}
               <hr />
-              <button onClick={() => void run({ type: "setChapter", nodeId: node.id, on: !chapter })}>{chapter ? "章の始まりを解除" : "ここから章にする"}</button>
               <button onClick={() => ask({ type: "split", node })}>ここから新しいマップへ</button>
               {others.length > 0 && (
                 <select aria-label="ここから別のマップへ移す" value="" onChange={(e) => void run({ type: "moveSubtree", nodeId: node.id, mapId: Number(e.target.value) })}>

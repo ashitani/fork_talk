@@ -10,7 +10,7 @@ const text = z.string().default("");
 
 const Own = z.object({
   format: z.literal("fork-talk"),
-  // label と body は、見出しと要旨に一本化する前に書き出したファイルにだけある
+  // label と body は、見出しと要旨に一本化する前に書き出したファイルにだけある。以前のファイルにある chapters（章）は読み飛ばす
   version: z.literal(1),
   title: z.string().trim().min(1),
   nodes: z.array(z.object({
@@ -18,7 +18,6 @@ const Own = z.object({
     level: z.number().default(2), origin: z.enum(["original", "bridge", "ai", "manual"]),
   }).transform(({ label, body, ...n }) => ({ ...n, title: label || n.title, gist: n.gist || body || "" }))).max(5000),
   edges: z.array(z.object({ fromId: z.number(), toId: z.number(), kind: EdgeKind, label: text })),
-  chapters: z.array(z.object({ headId: z.number() })).default([]),
   messages: z.array(z.object({ nodeId: z.number().nullable(), role: z.enum(["user", "assistant"]), text: z.string() })).default([]),
 });
 type Own = z.infer<typeof Own>;
@@ -37,7 +36,6 @@ export function exportMap(db: Db, mapId: number): Own {
     format: "fork-talk", version: 1, title: g.map.title,
     nodes: g.nodes.map(({ mapId: _m, talks: _t, ...n }) => n),
     edges: g.edges.map(({ id: _, ...e }) => e),
-    chapters: g.chapters.map(({ id: _, ...c }) => c),
     messages: db.prepare("SELECT node_id AS nodeId, role, text FROM messages WHERE map_id = ? ORDER BY id").all(mapId) as Own["messages"],
   };
 }
@@ -48,7 +46,7 @@ function parse(data: unknown): Own {
   const muse = Muse.safeParse(data);
   if (!muse.success) throw new UserError("読み込めない形式です。Fork Talk で書き出した JSON か、Muse の getgraph の JSON を選んでください");
   const m = convertMuse(muse.data as unknown as MuseExport);
-  return { format: "fork-talk", version: 1, title: m.title, messages: [], edges: m.edges, chapters: m.chapters, nodes: m.nodes };
+  return { format: "fork-talk", version: 1, title: m.title, messages: [], edges: m.edges, nodes: m.nodes };
 }
 
 /** いつも新しいマップとして読み込む。今あるマップは変えない */
@@ -72,7 +70,6 @@ export function insertMap(db: Db, src: Own): number {
     return v;
   };
   for (const e of src.edges) if (e.fromId !== e.toId) db.prepare("INSERT INTO edges (from_id,to_id,kind,label) VALUES (?,?,?,?)").run(at(e.fromId), at(e.toId), e.kind, e.label);
-  for (const headId of new Set(src.chapters.map((c) => c.headId))) db.prepare("INSERT INTO chapters (head_id) VALUES (?)").run(at(headId));
   for (const m of src.messages) db.prepare("INSERT INTO messages (map_id,node_id,role,text) VALUES (?,?,?,?)").run(mapId, m.nodeId === null ? null : at(m.nodeId), m.role, m.text);
   return mapId;
 }
