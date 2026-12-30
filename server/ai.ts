@@ -3,6 +3,7 @@ import { z } from "zod";
 import { Command } from "../src/commands.ts";
 import { WIDEN, type ChatState, type Graph, type Message, type RuleDraft, type Suggestion } from "../src/types.ts";
 import { askJson, askText } from "./claude.ts";
+import { boardNotes } from "./board.ts";
 import { getGraph, type Db } from "./db.ts";
 import { insertDraft, locate, quote, run, subtree, UserError, type Result } from "./execute.ts";
 import { record } from "./history.ts";
@@ -80,12 +81,13 @@ export async function chat(db: Db, t: Target, text: string | null, onText: (delt
   try {
     if ("nodeId" in t) {
       const { graph } = locate(db, t.nodeId);
-      const prompt = `${P.nodeContext(graph, t.nodeId)}\n\n${P.ruleDrafts(drafts.get(key) ?? [])}<conversation>\n${P.transcript(messagesOf(db, t))}\n</conversation>\n\n最後の発言に答えてください。`;
+      const notes = boardNotes(db, graph.map.id);
+      const prompt = `${P.nodeContext(graph, t.nodeId)}\n\n${P.board(notes)}${P.ruleDrafts(drafts.get(key) ?? [])}<conversation>\n${P.transcript(messagesOf(db, t))}\n</conversation>\n\n最後の発言に答えてください。`;
       const said = messagesOf(db, t).filter((m) => m.role === "user");
       const before = suggested.get(key);
       const resting = said.at(-1)!.text === WIDEN || (before !== undefined && said.length - before.said < SUGGEST_REST);
       const kinds = resting ? [] : (["split", "widen"] as const).filter((k) => said.length >= SUGGEST_FROM[k]);
-      const system = P.NODE_CHAT + P.suggest(kinds, before?.suggestion.kind === "split" ? before.suggestion.items : []);
+      const system = P.withBoard(P.NODE_CHAT, notes) + P.suggest(kinds, before?.suggestion.kind === "split" ? before.suggestion.items : []);
       const talked = await talkOrEdit(system, prompt, job.stop.signal, (d) => { job.partial += d; onText(d); });
       const { text: reply, suggestion } = talked === null
         ? { text: await editReply(db, graph.map.id, job.stop.signal, t.nodeId), suggestion: null } : takeSuggestion(talked);
@@ -242,9 +244,10 @@ const Operation = z.object({
 async function editReply(db: Db, mapId: number, signal: AbortSignal, nodeId?: number): Promise<string> {
   const key = keyOf(nodeId ? { nodeId } : { mapId });
   const graph = graphOf(db, mapId);
+  const notes = boardNotes(db, mapId);
   const r = await askJson({
-    system: P.withRules(nodeId ? P.NODE_EDIT : P.GLOBAL, readRules()), effort: "medium", signal,
-    prompt: `${nodeId ? P.nodeContext(graph, nodeId) : P.outline(graph)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>\n\n${P.ruleDrafts(drafts.get(key) ?? [])}<conversation>\n${P.transcript(messagesOf(db, nodeId ? { nodeId } : { mapId }))}\n</conversation>\n\n最後の依頼に応えてください。`,
+    system: P.withBoard(P.withRules(nodeId ? P.NODE_EDIT : P.GLOBAL, readRules()), notes), effort: "medium", signal,
+    prompt: `${nodeId ? P.nodeContext(graph, nodeId) : P.outline(graph)}\n\n<nodes>\n${graph.nodes.map((n) => `#${n.id} ${n.title}\n${n.gist}`).join("\n\n")}\n</nodes>\n\n${P.board(notes)}${P.ruleDrafts(drafts.get(key) ?? [])}<conversation>\n${P.transcript(messagesOf(db, nodeId ? { nodeId } : { mapId }))}\n</conversation>\n\n最後の依頼に応えてください。`,
   }, z.object({ reply: z.string(), operations: z.array(Operation), rules: z.array(z.object({ replaces: z.string().nullable(), text: z.string() })) }));
 
   const edits = r.operations.filter((o) => o.op !== "findGaps");

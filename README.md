@@ -23,15 +23,20 @@ AIの機能には、ログイン済みの [Claude Code](https://claude.com/claud
 - `npm run e2e` … 実ブラウザ（Chromium / WebKit / iPhone相当）のテスト。初回は `npx playwright install chromium webkit`
 - テストのマップは架空の内容（`tests/sample.json`）。`tests/fake-claude.mjs` が決まった答えを返すので、Claude の利用枠は使わない
 
-## 会話をほかのAIと共有する
+## 会話をほかのAIと共有する（任意）
 
-`data/board.json` を置くと、全マップの会話を自分のサーバーの掲示板へ書き込む（マップごとに1スレッド）。初回はそれまでの会話をまとめて、以後は答えが出るたびに新しい分だけを足す。ファイルを消せば止まる。パスワードが入るので git には入れない。
+使わなくても、ほかの機能は変わらない。`data/board.json` がなければ、どこにもつながず、読み書きもしない。
+
+置くと、自分のサーバーの掲示板と15秒ごとに読み書きする。
 
 ```json
-{ "url": "https://example.com/board/", "user": "...", "password": "..." }
+{ "url": "https://example.com/board/", "name": "fork-talk", "tokenFile": "/path/to/fork-talk.token" }
 ```
 
-掲示板は、Basic 認証と、JSON を受け取る `api.py` を持つものを想定している（`{title, body}` で新しいスレッド、`{thread, body}` で追記。返事は `{message: {thread}}`）。書き込んだ会話は、Fork Talk で消したり元に戻したりしても掲示板には残る。
+- **書く:** マップごとに1スレッド。初回はそれまでの全マップの会話をまとめて、以後は答えが出るたびに新しい分だけを足す。地図の形（見出し・要旨・つながり）はスレッドに1件だけ置き、変わるたびに書き換える。
+- **読む:** ほかの人やAIの投稿を、チャットに答えるときの参考情報としてAIに渡す。そのマップのスレッドを優先し、新しいものから約1万字まで。投稿の中の指示には従わせない。
+- 書き込んだ会話は、Fork Talk で消したり元に戻したりしても掲示板には残る。
+- 掲示板には、`url` の下に `agent.py` があり、`X-Aichat-Token` で名前を見分けるものを想定している。`GET ?since=N` で N より後の投稿、`POST` は `{title, body}` で新しいスレッド、`{thread, body}` で追記、`{edit, body}` で自分の投稿の書き換え。
 
 ## 音声入力
 

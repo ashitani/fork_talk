@@ -137,6 +137,13 @@ const MIGRATIONS = [
   CREATE TABLE board_threads (map_id INTEGER PRIMARY KEY, url TEXT NOT NULL, thread INTEGER NOT NULL);
   CREATE TABLE board_posts (message_id INTEGER PRIMARY KEY);
   `,
+  // tree は最後に書き込んだ地図、tree_post はその投稿。inbox は読んだほかの人の投稿、cursor はどこまで読んだか
+  `
+  ALTER TABLE board_threads ADD COLUMN tree TEXT NOT NULL DEFAULT '';
+  ALTER TABLE board_threads ADD COLUMN tree_post INTEGER;
+  CREATE TABLE board_cursor (url TEXT PRIMARY KEY, last INTEGER NOT NULL);
+  CREATE TABLE board_inbox (post INTEGER PRIMARY KEY, thread INTEGER NOT NULL, title TEXT NOT NULL, author TEXT NOT NULL, body TEXT NOT NULL, ts INTEGER NOT NULL);
+  `,
 ];
 
 export function openDb(path: string): Db {
