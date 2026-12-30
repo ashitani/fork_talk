@@ -116,6 +116,18 @@ const film = (name: string, ready: (page: Page) => Promise<void>, play: (stage: 
 
 const whole = async (page: Page) => { await button(page, "全体").click(); await idle(page); };
 
+/** README の題字。アプリは使わず、title.html を写すだけ */
+async function title() {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ deviceScaleFactor: 2 });
+    await page.goto(`file://${join(import.meta.dirname, "title.html")}`);
+    await page.locator(".title").screenshot({ path: join(images, "title.png"), omitBackground: true });
+  } finally {
+    await browser.close();
+  }
+}
+
 /** 長い一本道の会話から、地図ができる。最後の質問は、撮り始める前に済ませておく */
 const create = film("create", async (page) => {
   await card(page, "傘を再発明する").click();
@@ -220,7 +232,7 @@ try {
   const wanted = scenes.filter(([name]) => process.argv.length < 3 || process.argv.includes(name));
   // 2つずつ並べて撮る。片方が失敗しても、もう片方のサーバーを止めるまで待つ
   const lane = async (port: number) => { for (let next = wanted.shift(); next; next = wanted.shift()) await withServer(port, next[1], next[2]); };
-  const done = await Promise.allSettled([lane(5192), lane(5193)]);
+  const done = await Promise.allSettled([lane(5192), lane(5193), ...(process.argv.length < 3 || process.argv.includes("title") ? [title()] : [])]);
   for (const d of done) if (d.status === "rejected") throw d.reason;
 } finally {
   rmSync(tmp, { recursive: true, force: true });
