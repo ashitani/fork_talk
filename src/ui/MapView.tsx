@@ -1,11 +1,15 @@
 import { useEffect, useImperativeHandle, useLayoutEffect, useMemo, useReducer, useRef, useState, type PointerEvent as ReactPointerEvent, type Ref } from "react";
 import { ALL_OPEN, below, close, closeAll, meeting, onlyStarred, open, reveal, visible, type Hidden } from "../layout/fold.ts";
 import { computeLayout, smooth, type Layout, type Point } from "../layout/layout.ts";
+import { canJoin, cardOf, foldGroups, groupOfCard, groupProgress } from "../layout/groups.ts";
 import { buildStructure, type Structure } from "../layout/structure.ts";
 import { tween } from "../layout/tween.ts";
-import type { Direction, Graph } from "../types.ts";
+import { progressText, type Direction, type Graph } from "../types.ts";
 import { Face } from "./Card.tsx";
 import { useSizes } from "./useSizes.tsx";
+
+/** 開閉のしるし。「＋」は足すボタンに使うので、開く向きの山形にする */
+const Chevron = ({ turn }: { turn: number }) => <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true" style={{ transform: `rotate(${turn}deg)` }}><path d="M2.5 4.5 6 8l3.5-3.5" /></svg>;
 
 export interface MapHandle { show(id: number): void }
 
@@ -51,25 +55,67 @@ function useFold(full: Structure, mapId: number) {
   return [hidden, set] as const;
 }
 
-export function MapView({ graph, direction, selected, onVisible, onSelect, onCompare, ref }: {
+/** 畳んだグループ。マップごとにブラウザに覚えておく */
+function useClosedGroups(mapId: number) {
+  const key = `fork-talk.groups.map${mapId}`;
+  const [closed, set] = useState<ReadonlySet<number>>(() => {
+    try {
+      const saved: unknown = JSON.parse(localStorage.getItem(key) ?? "null");
+      if (Array.isArray(saved)) return new Set(saved as number[]);
+    } catch { /* 壊れていたら最初から */ }
+    return new Set<number>();
+  });
+  useEffect(() => localStorage.setItem(key, JSON.stringify([...closed])), [key, closed]);
+  return [closed, set] as const;
+}
+const NONE: ReadonlySet<number> = new Set();
+
+export function MapView({ graph: whole, direction, selected, onVisible, onSelect, onCompare, onAdd, merging, onMerge, picked, onPick, ref }: {
   graph: Graph; direction: Direction; selected: number | null;
   /** 出ているノードの数が変わった */
   onVisible: (count: number) => void; onSelect: (id: number | null) => void;
   /** 注目したノードだけに絞った。id は、それらの共通の親 */
-  onCompare: (id: number) => void; ref: Ref<MapHandle>;
+  onCompare: (id: number) => void;
+  /** この下に、作業やノードを足す */
+  onAdd: (id: number) => void;
+  /** 合流先を選んでいる途中なら、合流させる作業 */
+  merging: number | null; onMerge: (into: number) => void;
+  /** グループに入れる作業を選んでいる途中なら、選んだ作業 */
+  picked: ReadonlySet<number> | null; onPick: (id: number) => void;
+ ref: Ref<MapHandle>;
 }) {
-  const full = useMemo(() => buildStructure(graph.nodes, graph.edges), [graph]);
-  const [hidden, setHidden] = useFold(full, graph.map.id);
+  const [closed, setClosed] = useClosedGroups(whole.map.id);
+  // 相手や顔ぶれを選ぶ間は、どの作業も押せるように開いておく
+  const choosing = merging !== null || picked !== null;
+  const graph = useMemo(() => foldGroups(whole, choosing ? NONE : closed), [whole, closed, choosing]);
+  const full = useMemo(() => buildStructure(graph.nodes, graph.edges, graph.project !== null), [graph]);
+  // 作業は一方向に進む履歴なので、畳まずに全部見せる
+  const working = full.lanes !== null;
+  const [folded, setHidden] = useFold(full, graph.map.id);
+  const hidden = working ? ALL_OPEN : folded;
   const { structure, edges } = useMemo(() => {
+    if (full.lanes) return { structure: full, edges: graph.edges };
     const v = visible(full, hidden);
     return { structure: buildStructure(v.nodes, v.edges), edges: v.edges };
-  }, [full, hidden]);
+  }, [full, hidden, graph.edges]);
   const host = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ w: 0, h: 0 });
   const { sizes, probe } = useSizes(structure, edges, direction, (view.w || 1200) - EDGE_MARGIN * 2);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
   const frame = useRef(0);
   const target = useMemo(() => (sizes ? computeLayout({ structure, sizes, direction }) : null), [structure, sizes, direction]);
+
+  /** 開閉のとき、作業は畳んだカードへ集まり、カードからは作業へ散る */
+  const kin = useMemo(() => {
+    const out = new Map(full.parent);
+    for (const n of whole.nodes) {
+      if (n.groupId === null) continue;
+      const card = cardOf(n.groupId);
+      if (full.nodes.has(card)) out.set(n.id, card);
+      else if (!out.has(card)) out.set(card, n.id);
+    }
+    return out;
+  }, [full, whole]);
 
   const sim = useRef<Sim>(null as unknown as Sim);
   sim.current ??= { target: null, direction, from: null, t: 1, scale: 1, focus: full.roots[0], at: { x: 0, y: 0 }, glide: null };
@@ -182,7 +228,7 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, onCom
 
   const scale = s.scale;
   if (s.target && view.w) {
-    const layout = s.from ? tween(s.from, s.target, s.t, full.parent) : s.target;
+    const layout = s.from ? tween(s.from, s.target, s.t, kin) : s.target;
     const c = centerOf(layout, s.focus);
     live.current = { layout, pan: { x: s.at.x - c.x * scale, y: s.at.y - c.y * scale } };
   }
@@ -240,7 +286,10 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, onCom
   const pending = useRef<number | null>(null);
   const seek = () => {
     const id = pending.current;
-    if (id === null || !full.nodes.has(id)) return;
+    if (id === null) return;
+    const group = whole.nodes.find((n) => n.id === id)?.groupId ?? null;
+    if (group !== null && !full.nodes.has(id) && closed.has(group)) return turnGroup(group, false);
+    if (!full.nodes.has(id)) return;
     if (hidden.has(id)) return setHidden(reveal(full, hidden, id));
     if (!live.current?.layout.nodes.has(id)) return;
     pending.current = null;
@@ -248,6 +297,17 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, onCom
     glide();
   };
   useEffect(seek);
+  const turnGroup = (group: number, close: boolean) => setClosed((c) => { const next = new Set(c); if (close) next.add(group); else next.delete(group); return next; });
+  /** 畳んだら、そのカードに寄る。開いたら、いちばん手前の作業に寄る */
+  const foldGroup = (group: number, close: boolean) => {
+    const inside = whole.nodes.filter((n) => n.groupId === group).map((n) => n.id);
+    if (close && live.current) {
+      const top = inside.filter((id) => live.current!.layout.nodes.has(id));
+      if (top.length) setFocus(top[0]);
+    }
+    pending.current = close ? cardOf(group) : inside[0] ?? null;
+    turnGroup(group, close);
+  };
   useImperativeHandle(ref, () => ({ show: (id) => { pending.current = id; seek(); } }));
 
   /** ピンチ。手元の一点を動かさずに拡大・縮小する */
@@ -343,6 +403,16 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, onCom
   const up = (e: ReactPointerEvent) => { pointers.current.delete(e.pointerId); };
   const pick = (id: number) => {
     if (dragged.current) return;
+    if (picked) {
+      if (full.nodes.get(id)!.work || full.nodes.get(id)!.link) onPick(id);
+      return;
+    }
+    const group = groupOfCard(id);
+    if (group !== null) return foldGroup(group, false);
+    if (merging !== null) {
+      if (canJoin(full, merging, id)) onMerge(id);
+      return;
+    }
     onSelect(id);
     if (full.children.get(id)?.length && !shownKids(id).length) return openNode(id);
     setFocus(id);
@@ -352,17 +422,18 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, onCom
 
   const starred = graph.nodes.some((n) => n.interest === 1);
   // ヘッダーに出す
-  const count = [...structure.nodes.keys()].filter((id) => id > 0).length;
+  const count = [...structure.nodes.keys()].filter((id) => id > 0 && !full.nodes.get(id)?.gate).length;
   useEffect(() => onVisible(count), [count, onVisible]);
 
   const shown = live.current;
   return (
     <div className="map" ref={host} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-      onClick={(e) => { if (!dragged.current && !(e.target as HTMLElement).closest("[data-node]")) onSelect(null); }}
+      onClick={(e) => { if (!dragged.current && !(e.target as HTMLElement).closest("[data-node], .frame-name") && !choosing) onSelect(null); }}
       data-idle={target && s.t === 1 && !s.glide ? "true" : "false"}>
       {probe}
       {shown && (
         <div className="world" style={{ transform: `translate(${shown.pan.x}px, ${shown.pan.y}px) scale(${scale})` }}>
+          {shown.layout.frames.map((f) => <div key={f.id} className={`frame ${whole.nodes.some((n) => n.id === selected && n.gate && n.groupId === f.id) ? "focused" : ""}`} style={{ left: f.x, top: f.y, width: f.w, height: f.h, opacity: f.opacity }} />)}
           <svg className="edges" aria-hidden="true">
             <defs>
               <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
@@ -376,6 +447,18 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, onCom
           {shown.layout.edges.map((e) => e.label && e.opacity > 0.01 && (
             <span key={e.id} className="edge-label" style={{ left: e.label.x, top: e.label.y, opacity: e.opacity }}>{e.label.text}</span>
           ))}
+          {shown.layout.frames.map((f) => {
+            const group = whole.groups.find((g) => g.id === f.id);
+            if (!group) return null;
+            const p = groupProgress(whole.nodes.filter((n) => n.groupId === f.id));
+            return (
+              <div key={f.id} className="frame-name" role="group" aria-label={`グループ「${group.title}」`} style={{ left: f.x, top: f.y, maxWidth: f.w, opacity: f.opacity }}>
+                {!choosing && <button className="shut" aria-label={`グループ「${group.title}」を畳む`} title="1枚のカードに畳む" onClick={() => { if (!dragged.current) foldGroup(f.id, true); }}>−</button>}
+                <button className="name" disabled={choosing} title="グループを選ぶ" onClick={() => { const head = whole.nodes.find((n) => n.groupId === f.id && n.gate === "head"); if (!dragged.current && head) onSelect(head.id); }}>{group.title}</button>
+                <span>{!p.total ? "空" : p.done === p.total ? progressText(p) : `${p.done}/${p.total}`}</span>
+              </div>
+            );
+          })}
           {[...shown.layout.nodes.values()].map((b) => {
             const node = full.nodes.get(b.id);
             if (!node) return null;
@@ -383,20 +466,42 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, onCom
             const seen = shownKids(b.id).length;
             const more = seen < kids.length;
             const name = node.title;
+            if (node.gate) {
+              const into = merging !== null && canJoin(full, merging, b.id);
+              const head = node.gate === "head";
+              return (
+                <div key={b.id} className={`node gate ${choosing && !into ? "apart" : ""}`} data-node={b.id} style={{ left: b.x, top: b.y, width: b.w, height: b.h, opacity: b.opacity }}>
+                  <button disabled={choosing && !into} aria-label={merging !== null ? `グループ「${name}」へ合流させる` : head ? `グループ「${name}」の中に足す` : `グループ「${name}」の次に足す`}
+                    title={merging !== null ? "このグループへ合流させる" : head ? "グループの中に、並べて進める作業を足す" : "グループの次に、作業やグループを足す"}
+                    onClick={() => { if (dragged.current) return; if (into) onMerge(b.id); else if (!choosing) onAdd(b.id); }} />
+                </div>
+              );
+            }
+            const group = groupOfCard(b.id);
+            const here = group === null ? b.id === (merging ?? selected) : whole.nodes.some((n) => n.id === selected && n.groupId === group);
+            const shuts = kids.length > 1 && below(full, b.id).some((id) => !hidden.has(id));
+            const folds = !working && (more || shuts);
+            const sideways = direction === "horizontal";
+            // 提案中のノードと畳んだグループは、まだ本物の親になれない
+            const adds = !choosing && b.id > 0;
+            const choice = picked ? (picked.has(b.id) ? "picked" : node.work || node.link ? "joinable" : "apart") : merging !== null && merging !== b.id ? (canJoin(full, merging, b.id) ? "joinable" : "apart") : "";
             return (
-              <div key={b.id} className={`node ${node.kind} ${node.origin} ${b.id < 0 ? "ghost" : ""} ${node.interest < 0 ? "faint" : ""}`} data-node={b.id}
+              <div key={b.id} className={`node ${node.kind} ${node.origin} ${group !== null ? "group" : b.id < 0 ? "ghost" : ""} ${node.link ? "away" : ""} ${node.interest < 0 ? "faint" : ""} ${choice}`} data-node={b.id}
                 style={{ left: b.x, top: b.y, width: b.w, height: b.h, opacity: b.opacity }}>
                 {/* 重なった紙は、まだ見せていない子があるしるし。一部だけ見せているときは1枚 */}
-                {more && (seen ? [1] : [2, 1]).map((i) => <div key={i} className="sheet" style={{ transform: `translate(${i * 5}px, ${i * 5}px)` }} />)}
-                <div className={`card ${b.id === selected ? "focused" : ""}`} role="button" tabIndex={0} aria-label={name} aria-expanded={kids.length ? !more : undefined}
+                {(more || group !== null) && (seen && group === null ? [1] : [2, 1]).map((i) => <div key={i} className="sheet" style={{ transform: `translate(${i * 5}px, ${i * 5}px)` }} />)}
+                <div className={`card ${here && !picked ? "focused" : ""}`} role="button" tabIndex={0} aria-label={group === null ? name : `グループ「${name}」を開く`} aria-pressed={picked ? picked.has(b.id) : undefined} aria-expanded={group !== null ? false : kids.length && !working ? !more : undefined}
                   onClick={() => pick(b.id)}
                   onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); dragged.current = false; pick(b.id); } }}>
                   <Face node={node} />
                 </div>
-                {(more || kids.length > 1) && (
-                  <div className={`fold ${direction === "horizontal" ? "stacked" : ""}`} style={{ left: b.port.x - b.x, top: b.port.y - b.y }}>
-                    {more && <button aria-label={`「${name}」を開く`} title="1段開く" onClick={() => { if (!dragged.current) openNode(b.id); }}>＋</button>}
-                    {kids.length > 1 && below(full, b.id).some((id) => !hidden.has(id)) && <button aria-label={`「${name}」を閉じる`} title="閉じる" onClick={() => { if (!dragged.current) closeNode(b.id); }}>−</button>}
+                {(folds || adds) && (
+                  <div className={`fold ${direction === "horizontal" && !working ? "stacked" : ""}`} style={{ left: b.port.x - b.x, top: b.port.y - b.y }}>
+                    {folds && more && <button aria-label={`「${name}」を開く`} title="1段開く" onClick={() => { if (!dragged.current) openNode(b.id); }}><Chevron turn={sideways ? -90 : 0} /></button>}
+                    {folds && shuts && <button aria-label={`「${name}」を閉じる`} title="閉じる" onClick={() => { if (!dragged.current) closeNode(b.id); }}><Chevron turn={sideways ? 90 : 180} /></button>}
+                    {adds && <button className={`grow ${folds ? "beside" : ""}`} aria-label={`「${name}」の下に${working ? "作業" : "ノード"}を足す`}
+                      title={working ? (kids.length ? "ここから枝を分けて、作業を足す" : "次の作業を足す") : `${kids.length ? "ここから分岐を足す" : "続きを足す"}（別のマップへのリンクも足せます）`}
+                      onClick={() => { if (!dragged.current) onAdd(b.id); }}>＋</button>}
                   </div>
                 )}
               </div>
@@ -405,12 +510,12 @@ export function MapView({ graph, direction, selected, onVisible, onSelect, onCom
         </div>
       )}
       <div className="tools" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-        <div className="seg" role="group" aria-label="開閉">
+        {!working && <div className="seg" role="group" aria-label="開閉">
           <button onClick={() => foldAll(ALL_OPEN)}>全部開く</button>
           <button onClick={() => foldAll(closeAll(full))}>全部閉じる</button>
           <button disabled={!starred} title={starred ? "注目したノードと、そこまでの道すじだけを残して閉じます" : "ノードに注目を付けると使えます"}
             onClick={onlyStars}>注目だけ</button>
-        </div>
+        </div>}
         <div className="seg" role="group" aria-label="表示の大きさ">
           <button aria-label="縮小" onClick={() => stepScale(0.8)}>−</button>
           <button title="等倍に戻す" onClick={() => { recenter(); glide(1); }}>{Math.round(scale * 100)}%</button>

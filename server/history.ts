@@ -1,7 +1,7 @@
 import type { Db } from "./db.ts";
 
 /** 変更を記録する表。親を先に並べる。chapters はもう使わないが、以前の履歴を戻せるように残す */
-const TABLES = ["maps", "nodes", "edges", "chapters", "messages", "splits", "gaps"];
+const TABLES = ["maps", "node_groups", "nodes", "tags", "links", "edges", "chapters", "messages", "splits", "gaps", "projects", "works", "work_log", "artifacts", "agents", "work_models", "handovers", "resumes"];
 const KEEP = 300;
 
 interface Change { tbl: string; row_id: number; before: string | null; after: string | null }

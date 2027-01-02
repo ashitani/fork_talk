@@ -6,8 +6,8 @@ import { z } from "zod";
 import { UserError } from "./execute.ts";
 
 /** claude コマンドを 1 回ずつ起動する。ここだけ差し替えれば API や他社の AI にも替えられる */
-const BIN = process.env.FORK_TALK_CLAUDE ?? "claude";
-const MODEL = process.env.FORK_TALK_MODEL ?? "claude-opus-5-6";
+export const BIN = process.env.FORK_TALK_CLAUDE ?? "claude";
+export const MODEL = process.env.FORK_TALK_MODEL ?? "claude-opus-5-6";
 const TIMEOUT = 240_000;
 const MAX_PARALLEL = 3;
 
@@ -16,12 +16,21 @@ export type Effort = "low" | "medium" | "high";
 interface Ask { system: string; prompt: string; effort: Effort; signal?: AbortSignal }
 
 // 他のプロジェクトの設定や CLAUDE.md を拾わないよう、空の場所で動かす
-const cwd = mkdtempSync(join(tmpdir(), "fork-talk-"));
+export const cwd = mkdtempSync(join(tmpdir(), "fork-talk-"));
 let calls = 0;
 let running = 0;
 const waiting: (() => void)[] = [];
 
-interface ResultEvent { type: "result"; is_error?: boolean; result?: string; structured_output?: unknown }
+/** 1回の呼び出しで使ったトークン */
+export interface Spent {
+  input_tokens?: number; output_tokens?: number; cache_read_input_tokens?: number; cache_creation_input_tokens?: number;
+  cache_creation?: { ephemeral_1h_input_tokens?: number }; speed?: string | null;
+}
+let spent: (id: string, model: string, u: Spent) => void = () => {};
+/** 使った量を知りたい側が受け取る（usage.ts） */
+export const noteSpent = (to: typeof spent) => { spent = to; };
+
+interface ResultEvent { type: "result"; session_id?: string; usage?: Spent; is_error?: boolean; result?: string; structured_output?: unknown }
 
 async function invoke(ask: Ask, extra: string[], onLine: (event: Record<string, unknown>) => void): Promise<ResultEvent> {
   if (running >= MAX_PARALLEL) await new Promise<void>((go) => waiting.push(go));
@@ -58,6 +67,8 @@ async function invoke(ask: Ask, extra: string[], onLine: (event: Record<string, 
         e.name === "AbortError" ? e : new UserError(e.code === "ENOENT" ? "claude コマンドが見つかりません。Claude Code を入れてください" : `claude を起動できません: ${e.message}`)));
       child.on("close", (code, signal) => {
         read(rest);
+        const done = result as ResultEvent | null;
+        if (done?.usage && done.session_id) spent(done.session_id, MODEL, done.usage);
         if (result && !result.is_error) resolve(result);
         else if (signal) reject(new UserError("Claude の応答に時間がかかりすぎたため中止しました"));
         else reject(new UserError(`Claude の呼び出しに失敗しました: ${(result?.result || err.trim() || `終了コード ${code}`).slice(0, 300)}`));

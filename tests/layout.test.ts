@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { fitWidths, type Widths } from "../src/layout/fit.ts";
 import { ALL_OPEN, close, closeAll, meeting, onlyStarred, open, reveal, same, visible, type Hidden } from "../src/layout/fold.ts";
 import { computeLayout, type Layout } from "../src/layout/layout.ts";
+import { countCrossings } from "../src/layout/lanes.ts";
 import { buildStructure, type Structure } from "../src/layout/structure.ts";
 import { tween } from "../src/layout/tween.ts";
 import type { Direction, GraphEdge, GraphNode } from "../src/types.ts";
@@ -123,7 +124,7 @@ describe("ランダムなマップ", () => {
       const edges: GraphEdge[] = [];
       for (let id = 1; id <= size; id++) {
         const text = (n: number) => "あ".repeat(1 + Math.floor(r() * n));
-        nodes.push({ id, mapId: 1, title: text(16), role: null, gist: text(40), kind: "claim", level: 1 + Math.floor(r() * 3), origin: "original", interest: 0, renewed: false, talks: 0 });
+        nodes.push({ id, mapId: 1, title: text(16), role: null, gist: text(40), kind: "claim", level: 1 + Math.floor(r() * 3), origin: "original", interest: 0, renewed: false, talks: 0, work: null, artifacts: [], progress: null, running: false, resumeAt: null, groupId: null, tags: [], gate: null, link: null });
         if (id > 1 && r() < 0.95) edges.push({ id, fromId: r() < 0.6 ? id - 1 : 1 + Math.floor(r() * (id - 1)), toId: id, kind: r() < 0.6 ? "flow" : "branch", label: r() < 0.4 ? text(6) : "" });
       }
       const s = buildStructure(nodes, edges);
@@ -217,11 +218,59 @@ describe("横幅に収める", () => {
 
 describe("壊れたデータ", () => {
   it("循環や二重の親があっても止まらない", () => {
-    const node = (id: number): GraphNode => ({ id, mapId: 1, title: "t", role: null, gist: "g", kind: "claim", level: 1, origin: "original", interest: 0, renewed: false, talks: 0 });
+    const node = (id: number): GraphNode => ({ id, mapId: 1, title: "t", role: null, gist: "g", kind: "claim", level: 1, origin: "original", interest: 0, renewed: false, talks: 0, work: null, artifacts: [], progress: null, running: false, resumeAt: null, groupId: null, tags: [], gate: null, link: null });
     const e = (id: number, fromId: number, toId: number, kind: GraphEdge["kind"] = "flow"): GraphEdge => ({ id, fromId, toId, kind, label: "" });
     const s = buildStructure([1, 2, 3].map(node), [e(1, 1, 2), e(2, 2, 3), e(3, 3, 1), e(4, 1, 3), e(5, 9, 1)]);
     expect(s.trees.list[0].cells.size).toBe(3);
     expect([...s.treeEdge.values()].map((x) => x.id)).toEqual([1, 2]);
     expect(shown(s, closeAll(s))).toEqual([1, 2, 3]);
+  });
+});
+
+describe("作業マップ（git の履歴のような並び）", () => {
+  const node = (id: number) => ({ ...g.nodes[0], id, title: `作業${id}` });
+  const edge = (id: number, fromId: number, toId: number, kind: GraphEdge["kind"] = "flow"): GraphEdge => ({ id, fromId, toId, kind, label: "" });
+  const build = (n: number, edges: GraphEdge[]) => buildStructure(Array.from({ length: n }, (_, i) => node(i + 1)), edges, true);
+
+  it("最初の子はまっすぐ続き、2つ目は右の列へ分かれ、合流は全部の枝の下に来る", () => {
+    // 1 → 2 → 4 → 5、1 → 3 が 5 へ合流し、5 → 6 からまた分かれる 7
+    const s = build(7, [edge(1, 1, 2), edge(2, 1, 3, "branch"), edge(3, 2, 4), edge(4, 4, 5), edge(5, 3, 5, "merge"), edge(6, 5, 6), edge(7, 5, 7, "branch")]);
+    expect([1, 2, 3, 4, 5, 6, 7].map((id) => [s.lanes!.row.get(id), s.lanes!.lane.get(id)])).toEqual([[0, 0], [1, 0], [1, 1], [2, 0], [3, 0], [4, 0], [4, 1]]);
+  });
+  it("下で分かれる枝を内側に置き、線を交差させない", () => {
+    // 2 から 3 と 4、3 から 5 と 6 に分かれ、4 の枝（7 → 8）も 6 も、5 → 9 → 10 の 10 へ合流する
+    const s = build(10, [edge(1, 1, 2), edge(2, 2, 3), edge(3, 2, 4, "branch"), edge(4, 3, 5), edge(5, 3, 6, "branch"), edge(6, 4, 7), edge(7, 7, 8), edge(8, 5, 9), edge(9, 9, 10), edge(10, 6, 10, "merge"), edge(11, 8, 10, "merge")]);
+    expect([3, 5, 9, 10, 6, 4, 7, 8].map((id) => s.lanes!.lane.get(id))).toEqual([0, 0, 0, 0, 1, 2, 2, 2]);
+    expect(countCrossings(s, s.lanes!)).toBe(0);
+  });
+  it("合流がなければ、どう分かれても交差しない", () => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const rnd = random(seed);
+      const n = 3 + Math.floor(rnd() * 30);
+      const s = build(n, Array.from({ length: n - 1 }, (_, i) => edge(i + 1, 1 + Math.floor(rnd() * (i + 1)), i + 2)));
+      expect(countCrossings(s, s.lanes!), `seed ${seed}`).toBe(0);
+    }
+  });
+  it("輪になる合流は使わない", () => {
+    const s = build(3, [edge(1, 1, 2), edge(2, 2, 3), edge(3, 3, 1, "merge")]);
+    expect(s.merges).toEqual([]);
+  });
+  it.each(["vertical", "horizontal"] as const)("でたらめに分かれて合流しても、カードは重ならず、必ず前の作業より先に進む（%s）", (direction) => {
+    for (let seed = 1; seed <= 150; seed++) {
+      const rnd = random(seed);
+      const n = 3 + Math.floor(rnd() * 22);
+      const edges: GraphEdge[] = [];
+      for (let to = 2; to <= n; to++) {
+        const from = 1 + Math.floor(rnd() ** 0.5 * (to - 1));
+        edges.push(edge(edges.length + 1, from, to));
+        if (to > 3 && rnd() < 0.35) { const other = 1 + Math.floor(rnd() * (to - 1)); if (other !== from) edges.push(edge(edges.length + 1, other, to, "merge")); }
+      }
+      const s = build(n, edges);
+      const l = computeLayout({ structure: s, sizes: fakeSizes(s, edges), direction });
+      expect(findOverlaps(l), `seed ${seed}`).toEqual([]);
+      expect(l.edges).toHaveLength(edges.length);
+      const main = direction === "vertical" ? "y" : "x";
+      for (const e of edges) expect(l.nodes.get(e.toId)![main]).toBeGreaterThan(l.nodes.get(e.fromId)![main]);
+    }
   });
 });

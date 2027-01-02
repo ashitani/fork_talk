@@ -1,4 +1,5 @@
 import type { Direction, EdgeKind } from "../types.ts";
+import { computeLanes } from "./lanes.ts";
 import type { Structure, Tree } from "./structure.ts";
 
 export interface Rect { x: number; y: number; w: number; h: number }
@@ -27,8 +28,12 @@ export interface EdgePath {
   points: Point[]; opacity: number;
   label: (Rect & { text: string }) | null;
 }
-export interface Layout { nodes: Map<number, NodeBox>; edges: EdgePath[]; bounds: Rect }
+/** 作業マップのグループを囲む枠 */
+export interface Frame extends Rect { id: number; opacity: number }
+export interface Layout { nodes: Map<number, NodeBox>; edges: EdgePath[]; frames: Frame[]; bounds: Rect }
 
+/** グループの始まりと終わりの丸の大きさ */
+export const GATE = 24;
 /** 重なり表現・開閉ボタンのはみ出しが収まる、カード周囲の余白 */
 export const MARGIN = 12;
 const EDGE_LABEL_H = 20;
@@ -140,6 +145,7 @@ interface Span { main: number; cross: number }
 
 /** 渡された構造のノードを全部並べる。畳んだノードは、渡す前に除いておく（fold.ts） */
 export function computeLayout({ structure: s, sizes, direction }: LayoutInput): Layout {
+  if (s.lanes) return computeLanes({ structure: s, sizes, direction });
   const vertical = direction !== "horizontal";
   const list = direction === "list";
   const gapMain = list ? 28 : vertical ? 60 : 116;
@@ -260,5 +266,5 @@ export function computeLayout({ structure: s, sizes, direction }: LayoutInput): 
   const lo = (v: number[]) => v.reduce((a, b) => Math.min(a, b), Infinity);
   const hi = (v: number[]) => v.reduce((a, b) => Math.max(a, b), -Infinity);
   const bounds = nodes.size ? { x: lo(xs), y: lo(ys), w: hi(xs) - lo(xs), h: hi(ys) - lo(ys) } : { x: 0, y: 0, w: 0, h: 0 };
-  return { nodes, edges, bounds };
+  return { nodes, edges, frames: [], bounds };
 }

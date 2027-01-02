@@ -37,5 +37,10 @@ export function tween(from: Layout, to: Layout, t: number, parent: Map<number, n
     if (!was || was.fromId !== e.fromId || was.points.length !== e.points.length) return { ...e, opacity: smooth(0.6, 1, t) };
     return { ...e, opacity: lerp(was.opacity, 1, k), points: e.points.map((p, i) => move(was.points[i], p)), label: t > 0.6 ? e.label : null };
   });
-  return { nodes, edges, bounds: to.bounds };
+  const framed = new Map(from.frames.map((f) => [f.id, f]));
+  const frames = to.frames.map((f) => {
+    const was = framed.get(f.id);
+    return was ? { id: f.id, x: lerp(was.x, f.x, k), y: lerp(was.y, f.y, k), w: lerp(was.w, f.w, k), h: lerp(was.h, f.h, k), opacity: lerp(was.opacity, 1, k) } : { ...f, opacity: smooth(0.6, 1, t) };
+  });
+  return { nodes, edges, frames, bounds: to.bounds };
 }

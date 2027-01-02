@@ -19,6 +19,41 @@ test.beforeEach(async ({ page }) => {
 });
 // 各テストは最後に「元に戻す」で初期状態へ返す
 
+test("カードの下の＋から、子がなければ続き、あれば分岐を足せる", async ({ page }, info) => {
+  const grow = (id: number) => page.locator(`[data-node="${id}"]`).getByRole("button", { name: /の下にノードを足す$/ });
+  const dialog = page.getByRole("dialog");
+  const first = (await (await page.request.get("/api/state")).json() as { graph: { nodes: { id: number }[]; edges: { fromId: number }[] } }).graph;
+  const leaf = first.nodes.find((n) => !first.edges.some((e) => e.fromId === n.id))!.id;
+  for (const dir of ["樹形", "一覧", "横"]) {
+    await press(page, dir);
+    await press(page, "全体");
+    // ふだんは隠れていて、触れると出る。開閉のボタンとは重ならない
+    await page.mouse.move(2, 2);
+    await expect(grow(2)).toHaveCSS("opacity", "0");
+    await page.locator('[data-node="2"] .card').hover();
+    await expect(grow(2)).toHaveCSS("opacity", "1");
+    const [a, b] = [(await grow(2).boundingBox())!, (await page.locator('[data-node="2"]').getByRole("button", { name: /を閉じる$/ }).boundingBox())!];
+    expect(a.x >= b.x + b.width || a.y >= b.y + b.height).toBe(true);
+    expect(await problems(page), dir).toEqual([]);
+    await page.screenshot({ path: `test-results/shots/${info.project.name}-足すボタン-${dir}.png` });
+  }
+  await press(page, "樹形");
+  for (const [id, heading, kind] of [[leaf, "続きを追加", "flow"], [2, "分岐を追加", "branch"]] as const) {
+    await grow(id).click();
+    await expect(dialog).toContainText(heading);
+    await page.getByLabel("見出し", { exact: true }).fill("足したノード");
+    await dialog.getByRole("button", { name: "追加", exact: true }).click();
+    await expect(count(page)).toHaveText("ノード 18/18");
+    const { graph } = await (await page.request.get("/api/state")).json() as { graph: { nodes: { id: number; title: string }[]; edges: { fromId: number; toId: number; kind: string }[] } };
+    const made = graph.nodes.find((n) => n.title === "足したノード")!.id;
+    expect(graph.edges.find((e) => e.toId === made)).toMatchObject({ fromId: id, kind });
+    await idle(page);
+    await undo(page);
+    await expect(count(page)).toHaveText("ノード 17/17");
+    await idle(page);
+  }
+});
+
 test("分岐を足し、編集し、再読み込みしても残り、全部戻せる", async ({ page }) => {
   await card(page, "日当たりで場所を選ぶ").click();
   await idle(page);

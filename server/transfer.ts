@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { plainEdges } from "../src/layout/groups.ts";
 import { getGraph, type Db } from "./db.ts";
 import { UserError, type Result } from "./execute.ts";
 import { record } from "./history.ts";
@@ -34,8 +35,8 @@ export function exportMap(db: Db, mapId: number): Own {
   if (!g) throw new UserError("マップが見つかりません");
   return {
     format: "fork-talk", version: 1, title: g.map.title,
-    nodes: g.nodes.map(({ mapId: _m, talks: _t, renewed: _r, ...n }) => n),
-    edges: g.edges.map(({ id: _, ...e }) => e),
+    nodes: g.nodes.filter((n) => !n.gate).map(({ mapId: _m, talks: _t, renewed: _r, work: _w, artifacts: _a, progress: _p, groupId: _g, tags: _tags, gate: _gate, link: _l, ...n }) => n),
+    edges: plainEdges(g).map(({ id: _, ...e }) => e),
     messages: db.prepare("SELECT node_id AS nodeId, role, text FROM messages WHERE map_id = ? ORDER BY id").all(mapId) as Own["messages"],
   };
 }
@@ -55,8 +56,8 @@ export function importMap(db: Db, data: unknown): Result {
   return record(db, () => ({ label: `「${src.title.slice(0, 16)}」を読み込み`, mapId: insertMap(db, src), nodeId: null }));
 }
 
-/** 書き出した内容から新しいマップを作り、その id を返す。record の中で呼ぶこと */
-export function insertMap(db: Db, src: Own): number {
+/** 書き出した内容から新しいマップを作り、その id を返す。record の中で呼ぶこと。links は、複製するときに引き継ぐほかのマップへのリンク（ファイルには入れない） */
+export function insertMap(db: Db, src: Own, links: { nodeId: number; mapId: number | null }[] = []): number {
   const mapId = Number(db.prepare("INSERT INTO maps (title) VALUES (?)").run(src.title).lastInsertRowid);
   const ids = new Map<number, number>();
   const node = db.prepare(`INSERT INTO nodes (map_id,title,role,gist,kind,level,origin,interest)
@@ -69,6 +70,7 @@ export function insertMap(db: Db, src: Own): number {
     if (v === undefined) throw new UserError(`JSON の中に、存在しないノード ${id} への参照があります`);
     return v;
   };
+  for (const l of links) db.prepare("INSERT INTO links (node_id, map_id) VALUES (?, ?)").run(at(l.nodeId), l.mapId);
   for (const e of src.edges) if (e.fromId !== e.toId && e.kind !== "merge") db.prepare("INSERT INTO edges (from_id,to_id,kind,label) VALUES (?,?,?,?)").run(at(e.fromId), at(e.toId), e.kind, e.label);
   for (const m of src.messages) db.prepare("INSERT INTO messages (map_id,node_id,role,text) VALUES (?,?,?,?)").run(mapId, m.nodeId === null ? null : at(m.nodeId), m.role, m.text);
   return mapId;

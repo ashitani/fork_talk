@@ -1,6 +1,6 @@
 import { convertMuse } from "../server/import-muse.ts";
 import { sample } from "./sample.ts";
-import { MARGIN, type EdgePath, type Layout, type Rect, type Sizes } from "../src/layout/layout.ts";
+import { GATE, MARGIN, type EdgePath, type Layout, type Rect, type Sizes } from "../src/layout/layout.ts";
 import type { Widths } from "../src/layout/fit.ts";
 import type { Structure } from "../src/layout/structure.ts";
 import type { GraphEdge, GraphNode } from "../src/types.ts";
@@ -8,7 +8,7 @@ import type { GraphEdge, GraphNode } from "../src/types.ts";
 export function seedGraph() {
   const d = convertMuse(sample());
   return {
-    nodes: d.nodes.map((n) => ({ ...n, mapId: 1, interest: 0, renewed: false, talks: 0 })) as GraphNode[],
+    nodes: d.nodes.map((n) => ({ ...n, mapId: 1, interest: 0, renewed: false, talks: 0, work: null, artifacts: [], progress: null, running: false, resumeAt: null, groupId: null, tags: [], gate: null, link: null })) as GraphNode[],
     edges: d.edges as GraphEdge[],
   };
 }
@@ -19,6 +19,7 @@ export function fakeSizes(s: Structure, edges: GraphEdge[], widths: Widths = { c
     cards: new Map([...s.nodes.values()].map((n) => {
       const w = widths.card;
       const per = w / 18;
+      if (n.gate) return [n.id, { w: GATE, h: GATE }];
       return [n.id, { w, h: 56 + 26 * lines(n.title, per) }];
     })),
     edgeLabels: new Map(edges.map((e) => [e.id, e.label ? 14 + 12 * e.label.length : 0])),

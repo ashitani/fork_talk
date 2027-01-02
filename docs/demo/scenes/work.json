@@ -1,0 +1,126 @@
+{
+ "map": {
+  "format": "fork-talk",
+  "version": 1,
+  "title": "雨の日が楽になる傘の試作",
+  "nodes": [
+   {
+    "id": 1,
+    "title": "雨の日が楽になる傘の試作",
+    "gist": "前腕で支える傘を作り、通勤で1週間使える",
+    "kind": "topic",
+    "level": 1,
+    "origin": "manual"
+   },
+   {
+    "id": 2,
+    "title": "困りごとを書き出す",
+    "gist": "いちばん困る場面が3つに絞れている",
+    "kind": "topic",
+    "level": 2,
+    "origin": "manual"
+   },
+   {
+    "id": 3,
+    "title": "寸法を決める",
+    "gist": "腕の太さと柄の長さが決まっている",
+    "kind": "topic",
+    "level": 2,
+    "origin": "manual"
+   },
+   {
+    "id": 4,
+    "title": "前腕の輪を試作する",
+    "gist": "片手を離しても傘が倒れない",
+    "kind": "topic",
+    "level": 2,
+    "origin": "manual"
+   },
+   {
+    "id": 5,
+    "title": "布の水切れを比べる",
+    "gist": "3種類を濡らして、ひと振りで乾くものが分かる",
+    "kind": "topic",
+    "level": 2,
+    "origin": "manual"
+   },
+   {
+    "id": 6,
+    "title": "通勤で1週間使う",
+    "gist": "気になった点が記録されている",
+    "kind": "topic",
+    "level": 2,
+    "origin": "manual"
+   },
+   {
+    "id": 7,
+    "title": "たたみ方を直す",
+    "gist": "輪を付けたままかばんに入る",
+    "kind": "topic",
+    "level": 2,
+    "origin": "manual"
+   }
+  ],
+  "edges": [
+   {
+    "fromId": 1,
+    "toId": 2,
+    "kind": "flow"
+   },
+   {
+    "fromId": 2,
+    "toId": 3,
+    "kind": "flow"
+   },
+   {
+    "fromId": 3,
+    "toId": 4,
+    "kind": "flow"
+   },
+   {
+    "fromId": 3,
+    "toId": 5,
+    "kind": "branch"
+   },
+   {
+    "fromId": 4,
+    "toId": 6,
+    "kind": "flow"
+   },
+   {
+    "fromId": 6,
+    "toId": 7,
+    "kind": "flow"
+   }
+  ]
+ },
+ "work": {
+  "merges": [
+   [
+    "布の水切れを比べる",
+    "通勤で1週間使う"
+   ]
+  ],
+  "status": {
+   "困りごとを書き出す": "done",
+   "寸法を決める": "done",
+   "前腕の輪を試作する": "review",
+   "布の水切れを比べる": "stopped"
+  },
+  "tags": {
+   "前腕の輪を試作する": [
+    "骨組み"
+   ],
+   "布の水切れを比べる": [
+    "布"
+   ],
+   "たたみ方を直す": [
+    "骨組み"
+   ],
+   "寸法を決める": [
+    "骨組み"
+   ]
+  }
+ },
+ "replies": {}
+}

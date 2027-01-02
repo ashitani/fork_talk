@@ -224,10 +224,23 @@ async function photo(url: string) {
   await browser.close();
 }
 
+/** 作業マップの写真。地図と、同じ作業を並べた一覧 */
+const board = (name: string, shape?: string) => async (url: string) => {
+  const browser = await chromium.launch();
+  const page = await browser.newPage({ viewport: SIZE, deviceScaleFactor: 2, colorScheme: "light", locale: "ja-JP" });
+  await page.goto(url);
+  await idle(page);
+  if (shape) await button(page, shape).click();
+  else await whole(page);
+  await wait(500);
+  await page.screenshot({ path: join(images, `${name}.png`) });
+  await browser.close();
+};
+
 mkdirSync(images, { recursive: true });
 try {
   const scenes: [name: string, scene: string, shoot: (url: string) => Promise<void>][] = [
-    ["create", "create", create], ["nodes", "nodes", nodes], ["regroup", "regroup", regroup], ["widen", "widen", widen], ["focus", "focus", focus], ["horizontal", "focus", photo],
+    ["create", "create", create], ["nodes", "nodes", nodes], ["regroup", "regroup", regroup], ["widen", "widen", widen], ["focus", "focus", focus], ["horizontal", "focus", photo], ["work", "work", board("work")], ["list", "work", board("list", "一覧")],
   ];
   const wanted = scenes.filter(([name]) => process.argv.length < 3 || process.argv.includes(name));
   // 2つずつ並べて撮る。片方が失敗しても、もう片方のサーバーを止めるまで待つ

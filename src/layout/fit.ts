@@ -1,5 +1,5 @@
 import type { Direction } from "../types.ts";
-import { computeLayout } from "./layout.ts";
+import { computeLayout, GATE } from "./layout.ts";
 import type { Structure } from "./structure.ts";
 
 export interface Widths { card: number; gap: number }
@@ -18,7 +18,7 @@ export function fitWidths(structure: Structure, direction: Direction, room: numb
   if (direction === "horizontal") return at(0);
   for (let i = 0; i <= 10; i++) {
     const w = at(i / 10);
-    const cards = new Map([...structure.nodes.keys()].map((id) => [id, { w: w.card, h: 90 }]));
+    const cards = new Map([...structure.nodes.values()].map((n) => [n.id, n.gate ? { w: GATE, h: GATE } : { w: w.card, h: 90 }]));
     if (computeLayout({ structure, sizes: { cards, edgeLabels: new Map(), gap: w.gap }, direction }).bounds.w <= room) return w;
   }
   // スマートフォンの幅で入りきらないなら、細くしてもはみ出すだけなので、1枚ずつ読める幅を保つ

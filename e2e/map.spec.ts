@@ -222,7 +222,7 @@ test("選んだ子孫がいるまま閉じると、そこまでの道すじだ�
     await expect(node(2).locator(".sheet")).toHaveCount(1);
     expect(await problems(page), dir).toEqual([]);
     await page.screenshot({ path: `test-results/shots/${info.project.name}-開閉-半分-${dir}.png` });
-    // ＋で残りも開き、もう一度半分にしてから、続けて閉じると全部閉じる
+    // 残りも開き、もう一度半分にしてから、続けて閉じると全部閉じる
     await node(2).getByRole("button", { name: /を開く/ }).click();
     await idle(page);
     await expect(node(12)).toHaveCount(1);

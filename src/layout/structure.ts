@@ -1,4 +1,5 @@
 import type { Direction, GraphEdge, GraphNode } from "../types.ts";
+import { assignLanes, type Lanes } from "./lanes.ts";
 
 /** row は流れの向きの段。side は 0 が本流、-1 / 1 がその左右 */
 export interface Cell { row: number; side: number }
@@ -28,9 +29,13 @@ export interface Structure {
   /** 根の順の木 */
   trees: Record<Direction, Tree[]>;
   neighbors: Map<number, number[]>;
+  /** 合流の線。作業マップだけにある */
+  merges: GraphEdge[];
+  /** 作業マップの並べ方。会話マップでは null */
+  lanes: Lanes | null;
 }
 
-export function buildStructure(nodes: GraphNode[], edges: GraphEdge[]): Structure {
+export function buildStructure(nodes: GraphNode[], edges: GraphEdge[], work = false): Structure {
   const byId = new Map(nodes.map((n) => [n.id, n]));
   const parent = new Map<number, number | null>(nodes.map((n) => [n.id, null]));
   const children = new Map<number, number[]>(nodes.map((n) => [n.id, []]));
@@ -41,9 +46,10 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[]): Structur
     for (let n: number | null = from; n !== null; n = parent.get(n) ?? null) if (n === target) return true;
     return false;
   };
-  const rank = { flow: 0, branch: 1 };
+  // 作業マップでは、作った順の最初の子がまっすぐ続く
+  const rank = work ? { flow: 0, branch: 0, merge: 0 } : { flow: 0, branch: 1, merge: 2 };
   const valid = edges.filter((e) => byId.has(e.fromId) && byId.has(e.toId) && e.fromId !== e.toId);
-  for (const e of [...valid].sort((a, b) => rank[a.kind] - rank[b.kind] || a.id - b.id)) {
+  for (const e of valid.filter((e) => e.kind !== "merge").sort((a, b) => rank[a.kind] - rank[b.kind] || a.id - b.id)) {
     // 親は1つだけ。二重の親や循環は、読み込んだファイルが壊れているときだけ起きるので、使わない
     if (parent.get(e.toId) !== null || reaches(e.fromId, e.toId)) continue;
     neighbors.get(e.fromId)!.push(e.toId);
@@ -67,6 +73,7 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[]): Structur
   for (const n of [...order].reverse()) {
     let best: number | null = null;
     for (const c of children.get(n)!) {
+      if (work) { best ??= c; continue; }
       if (treeEdge.get(c)!.kind === "flow" && (best === null || depth.get(c)! > depth.get(best)!)) best = c;
     }
     next.set(n, best);
@@ -80,8 +87,30 @@ export function buildStructure(nodes: GraphNode[], edges: GraphEdge[]): Structur
   const levels = plan(arrangeLevels);
   const trees = { vertical: levels, list: plan(arrangeList), horizontal: levels };
 
-  return { nodes: byId, parent, children, next, treeEdge, roots, rootOf, trees, neighbors };
+  const s: Structure = { nodes: byId, parent, children, next, treeEdge, roots, rootOf, trees, neighbors, merges: [], lanes: null };
+  if (!work) return s;
+  for (const e of valid) {
+    // 輪になる線は、読み込んだデータが壊れているときだけ起きるので、使わない
+    if (e.kind !== "merge" || after(s, e.toId).has(e.fromId)) continue;
+    s.merges.push(e);
+    neighbors.get(e.fromId)!.push(e.toId);
+    neighbors.get(e.toId)!.push(e.fromId);
+  }
+  s.lanes = assignLanes(s);
+  return s;
 }
+
+/** そのノードと、合流の先も含めて、それより後にある全部のノード */
+export function after(s: Structure, id: number): Set<number> {
+  const out = new Set([id]);
+  for (const n of out) {
+    for (const c of s.children.get(n)!) out.add(c);
+    for (const e of s.merges) if (e.fromId === n) out.add(e.toId);
+  }
+  return out;
+}
+/** 合流できる組か。どちらかがもう一方の後にあるなら、すでにつながっている */
+export const canMerge = (s: Structure, a: number, b: number) => !after(s, a).has(b) && !after(s, b).has(a);
 
 /**
  * 上から下、または左から右へ育つ木。子は必ず親の次の段に置く。実際の位置はカードの大きさによるので layout.ts で求める。

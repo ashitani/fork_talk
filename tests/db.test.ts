@@ -12,7 +12,7 @@ it("初めて起動したときは、空のマップが1つだけある", () => 
   const db = openDb(":memory:");
   ensureMap(db);
   ensureMap(db);
-  expect(listMaps(db)).toEqual([{ id: 1, title: "はじめてのマップ", nodeCount: 0 }]);
+  expect(listMaps(db)).toMatchObject([{ id: 1, title: "はじめてのマップ", nodeCount: 0, progress: null }]);
   expect(historyLabels(db)).toEqual({ undo: null, redo: null });
 });
 
@@ -25,6 +25,7 @@ it("見本のノードと補完を読み取る。以前の合流の線は読み�
   expect(getGraph(db, 99)).toBeNull();
 });
 
+const OLDER = "DROP TABLE work_models; DROP TABLE tags; DROP TABLE intakes; DROP INDEX nodes_group; ALTER TABLE nodes DROP COLUMN gate; ALTER TABLE nodes DROP COLUMN group_id; DROP TABLE node_groups; DROP TABLE resumes; DROP TABLE settings; DROP TABLE usage_extra; DROP TABLE links; DROP TABLE handovers;";
 /** 以前の版の表に戻したDBを作り、いまの版で開き直す */
 function upgrade(version: 4 | 5, setup: string, check: (db: Db) => void) {
   const path = join(tmpdir(), `fork-talk-migrate-${process.pid}-${version}.db`);
@@ -34,7 +35,7 @@ function upgrade(version: 4 | 5, setup: string, check: (db: Db) => void) {
     for (const t of ["nodes", "splits", "gaps"]) for (const c of ["label", "body"]) old.exec(`ALTER TABLE ${t} ADD COLUMN ${c} TEXT NOT NULL DEFAULT ''`);
     old.exec("ALTER TABLE chapters ADD COLUMN badge TEXT NOT NULL DEFAULT ''; DROP TABLE old_texts");
     if (version === 4) for (const c of ["ox", "oy", "lox", "loy", "hox", "hoy"]) old.exec(`ALTER TABLE nodes ADD COLUMN ${c} REAL NOT NULL DEFAULT 0`);
-    old.exec(`INSERT INTO maps (id, title) VALUES (1, 'm'); DROP TABLE board_threads; DROP TABLE board_posts; DROP TABLE board_cursor; DROP TABLE board_inbox; DROP TABLE gists; ALTER TABLE nodes DROP COLUMN interest; ${setup}; PRAGMA user_version = ${version}`);
+    old.exec(`INSERT INTO maps (id, title) VALUES (1, 'm'); DROP TABLE board_threads; DROP TABLE board_posts; DROP TABLE board_cursor; DROP TABLE board_inbox; DROP TABLE gists; ${["usage_calls", "usage_files", "usage_limits", "agents", "artifacts", "work_log", "works", "projects"].map((t) => `DROP TABLE ${t};`).join(" ")} ALTER TABLE nodes DROP COLUMN interest; ${OLDER} ${setup}; PRAGMA user_version = ${version}`);
     old.close();
     const db = openDb(path);
     check(db);
@@ -85,6 +86,30 @@ it("見出しと本文が別だった頃のDBは、短い見出しと要旨に�
     travel(db, "redo");
     expect(texts()).toHaveLength(2);
   });
+});
+
+it("保留と「あとで」がなかった頃のDBも、状態と番号の続きを引き継ぐ", () => {
+  const path = join(tmpdir(), `fork-talk-migrate-${process.pid}-held.db`);
+  try {
+    openDb(path).close();
+    const old = new Database(path);
+    old.exec(`${OLDER} ${["unfinished", "keep", "memo"].map((c) => `ALTER TABLE agents DROP COLUMN ${c};`).join(" ")} DROP TABLE works;
+      CREATE TABLE works (id INTEGER PRIMARY KEY AUTOINCREMENT, node_id INTEGER NOT NULL UNIQUE REFERENCES nodes(id) ON DELETE CASCADE,
+        status TEXT NOT NULL CHECK (status IN ('todo','doing','review','stopped','done')), reason TEXT NOT NULL DEFAULT '', by TEXT NOT NULL, at TEXT NOT NULL DEFAULT (datetime('now')));
+      INSERT INTO maps (id, title) VALUES (1, 'm');
+      INSERT INTO nodes (id, map_id, title, kind, origin) VALUES (1, 1, 'a', 'topic', 'manual'), (2, 1, 'b', 'topic', 'manual');
+      INSERT INTO works (id, node_id, status, reason, by, at) VALUES (3, 1, 'stopped', '部品待ち', 'x', '2026-01-01 00:00:00'), (7, 2, 'done', '', 'x', '2026-01-01 00:00:00');
+      DELETE FROM works WHERE id = 7; PRAGMA user_version = 13`);
+    old.close();
+    const db = openDb(path);
+    expect(db.prepare("SELECT * FROM works").all()).toEqual([{ id: 3, node_id: 1, status: "stopped", reason: "部品待ち", by: "x", at: "2026-01-01 00:00:00" }]);
+    expect(db.prepare("INSERT INTO works (node_id, status, by) VALUES (2, 'later', 'x')").run().lastInsertRowid).toBe(8);
+    db.prepare("DELETE FROM nodes WHERE id = 1").run();
+    expect(db.prepare("SELECT count(*) FROM works").pluck().get()).toBe(1);
+    db.close();
+  } finally {
+    for (const suffix of ["", "-wal", "-shm"]) rmSync(path + suffix, { force: true });
+  }
 });
 
 it("見出しから番号を外し、役割を分ける", () => {

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import type { Sizes } from "../layout/layout.ts";
+import { GATE, type Sizes } from "../layout/layout.ts";
 import type { Structure } from "../layout/structure.ts";
 import { fitWidths, type Widths } from "../layout/fit.ts";
 import type { Direction, GraphEdge } from "../types.ts";
@@ -18,7 +18,7 @@ export function useSizes(structure: Structure, edges: GraphEdge[], direction: Di
       if (!live || !root) return;
       const px = (sel: string, dim: "width" | "height") => Math.ceil(root.querySelector(sel)!.getBoundingClientRect()[dim]);
       const next: Sizes = { cards: new Map(), edgeLabels: new Map(), gap: widths.gap };
-      for (const id of structure.nodes.keys()) next.cards.set(id, { w: widths.card, h: px(`[data-m="${id}"]`, "height") });
+      for (const [id, n] of structure.nodes) next.cards.set(id, n.gate ? { w: GATE, h: GATE } : { w: widths.card, h: px(`[data-m="${id}"]`, "height") });
       for (const e of edges) if (e.label) next.edgeLabels.set(e.id, px(`[data-e="${e.id}"]`, "width"));
       setSizes({ of: structure, widths, sizes: next });
     };
@@ -29,7 +29,7 @@ export function useSizes(structure: Structure, edges: GraphEdge[], direction: Di
 
   const probe = (
     <div className="probe" ref={ref} aria-hidden="true">
-      {[...structure.nodes.values()].map((n) => <div key={n.id} data-m={n.id} className="card" style={{ width: widths.card }}><Face node={n} /></div>)}
+      {[...structure.nodes.values()].filter((n) => !n.gate).map((n) => <div key={n.id} data-m={n.id} className="card" style={{ width: widths.card }}><Face node={n} /></div>)}
       {edges.filter((e) => e.label).map((e) => <span key={e.id} data-e={e.id} className="edge-label">{e.label}</span>)}
     </div>
   );
